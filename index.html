@@ -277,6 +277,7 @@ html,body,button,input,select,textarea,table,pre{font-family:Inter,system-ui,-ap
 <button onclick="showSelectedMatches()">Günlük maçları getir</button>
 </div>
 
+<div id="reportControls" hidden><button type="button" id="msReportToggle" aria-expanded="false" aria-controls="msReport" onclick="toggleReport('msReport',this,loadMsReport)">MS1 / MS0 / MS2 · Tuttu / Yattı</button> <button type="button" id="recommendationToggle" aria-expanded="false" aria-controls="recommendationResults" onclick="toggleReport('recommendationResults',this,()=>loadRecommendationResults(true))">Sistem Önerisi Sonuçları</button></div>
 <section class="card" id="msReport" hidden>
 <h3>MS1 / MS0 / MS2 · Tuttu / Yattı</h3>
 <div id="msArchiveSummary" role="status"></div>
@@ -529,8 +530,15 @@ ${canViewPanel('teams')?'<div id="team-info-'+esc(m.id)+'" class="team-info-box"
 `).join('')||(games.length?'<p>Analiz verisi doğrulanmış ve filtreye uyan maç henüz bulunamadı.</p>':'<p>Seçilen tarihte veri kaynağından maç alınamadı.</p>');
 if(canViewPanel('teams'))updateTeamInfo(filtered);
 }
-el('recommendationResults').hidden = !canViewPanel('system') || el('accountNav').hidden;
-el('msReport').hidden = el('adminLink').hidden;
+el('reportControls').hidden = el('adminLink').hidden;
+el('recommendationToggle').hidden = !canViewPanel('system');
+function toggleReport(id,button,refresh){
+ if(el('adminLink').hidden || button.hidden) return;
+ const panel=el(id);
+ panel.hidden=!panel.hidden;
+ button.setAttribute('aria-expanded',String(!panel.hidden));
+ if(!panel.hidden) refresh();
+}
 let msReportTimer;
 let msReportRequest = 0;
 const msPercent = value => value === null ? '—' : '%'+value.toLocaleString('tr-TR');
