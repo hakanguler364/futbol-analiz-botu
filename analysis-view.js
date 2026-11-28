@@ -341,15 +341,15 @@ if(latestH2h.count<10)predictionWarnings.push('Genel H2H: '+latestH2h.count+'/10
 if((h?.venue_last5?.count||0)<5)predictionWarnings.push('Ev sahası H2H: '+(h?.venue_last5?.count||0)+'/5 maç');
 if(msClose)predictionWarnings.push('MS puanları birbirine yakın.');
 if(goalConflict)predictionWarnings.push('MS puanı ile gol ortalamaları çelişiyor.');
-const predictionTile=(label,score,ready,risky=false)=>{
+const predictionTile=(label,score,ready,risky=false,scoreOnly=false)=>{
  const known=Number.isFinite(score),green=known&&ready&&!risky&&score>=80;
- return '<div style="min-width:0;padding:9px 4px;text-align:center;border-radius:7px;background:'+(green?'#75e8a6':'#252b36')+';color:'+(green?'#102026':'#fff')+'"><b style="font-size:13px">'+label+'</b><strong style="display:block;font-size:22px">'+(known?Math.round(score):'—')+'</strong><small style="color:inherit">'+(!ready?'Veri eksik':risky?'Riskli':'Model puanı')+'</small></div>';
+ return '<div style="min-width:0;padding:9px 4px;text-align:center;border-radius:7px;background:'+(green?'#75e8a6':'#252b36')+';color:'+(green?'#102026':'#fff')+'"><b style="font-size:13px">'+label+'</b><strong style="display:block;font-size:22px">'+(known&&(!scoreOnly||ready)?Math.round(score):'—')+'</strong>'+(scoreOnly?'':'<small style="color:inherit">'+(!ready?'Veri eksik':risky?'Riskli':'Model puanı')+'</small>')+'</div>';
 };
 const systemPredictionPanel='<section class="panel system-prediction-panel"><h3>Sistem tahmini</h3><div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:8px">'+
  [['MS 1','ms1'],['MS 0','ms0'],['MS 2','ms2']].map(([label,key])=>predictionTile(label,scores[key],marketReady[key],marketRisk[key])).join('')+
  '</div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px">'+
- predictionTile('İlk yarı 0,5 ÜST',scores.half05,marketReady.half05,marketRisk.half05)+
- predictionTile('90 dk 2,5 ÜST',over25Score,Number.isFinite(over25Score))+
+ predictionTile('İlk yarı 0,5 ÜST',scores.half05,marketReady.half05,marketRisk.half05,true)+
+ predictionTile('90 dk 2,5 ÜST',over25Score,Number.isFinite(over25Score),false,true)+
  '</div><div style="margin-top:10px;font-size:14px;line-height:1.5"><b>Veri uyarıları</b>'+
  (predictionWarnings.length?predictionWarnings.map(w=>'<div style="color:#ff9292">⚠ '+w+'</div>').join(''):'<div style="color:#86efac">Belirtilen veri kontrollerinde eksik bulunmadı.</div>')+
  '<small>Model puanı başarı garantisi değildir.</small></div></section>';
