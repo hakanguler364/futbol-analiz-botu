@@ -271,11 +271,15 @@ html,body,button,input,select,textarea,table,pre{font-family:Inter,system-ui,-ap
 </nav>
 <p class="muted" id="mode">Yükleniyor...</p>
 
-<div class="card">
-<label for="matchDate"><b>📅 Maç tarihini seç</b></label>
-<p><input type="date" id="matchDate" onchange="load()"></p>
-<button onclick="showSelectedMatches()">Günlük maçları getir</button>
-<div style="margin-top:14px;padding-top:10px;border-top:1px solid #526785"><h3>🎯 Tahmin Filtreleri</h3><div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px"><label>Filtre türü <select id="predictionType" onchange="renderGames()"><option value="all">Tüm maçlar</option><option value="over15">90 dk 1,5 Üst</option><option value="homeHalf">Ev ilk yarı gol atar</option><option value="awayHalf">Deplasman ilk yarı gol atar</option><option value="half05">İlk yarı 0,5 Üst</option><option value="half15">İlk yarı 1,5 Üst</option><option value="ms1">MS 1</option><option value="ms0">MS 0</option><option value="ms2">MS 2</option></select></label><label>Minimum puan <select id="predictionMin" onchange="renderGames()"><option value="60">60</option><option value="70" selected>70</option><option value="75">75</option><option value="80">80</option><option value="85">85</option><option value="90">90</option></select></label></div><p id="predictionSummary" class="muted"></p></div>
+<div class="card" id="datePredictionCard">
+<h3 style="margin:0 0 10px">📅 Maç Tarihini Seç / 🎯 Tahmin Filtreleri</h3>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:end">
+<label style="grid-column:1/-1;display:grid;gap:4px">Maç tarihi<input type="date" id="matchDate" onchange="load()" style="width:100%;box-sizing:border-box"></label>
+<label style="display:grid;gap:4px;min-width:0">Filtre türü <select style="width:100%;min-width:0" id="predictionType" onchange="renderGames()"><option value="all">Tüm maçlar</option><option value="over15">90 dk 1,5 Üst</option><option value="homeHalf">Ev ilk yarı gol atar</option><option value="awayHalf">Deplasman ilk yarı gol atar</option><option value="half05">İlk yarı 0,5 Üst</option><option value="half15">İlk yarı 1,5 Üst</option><option value="ms1">MS 1</option><option value="ms0">MS 0</option><option value="ms2">MS 2</option></select></label>
+<label style="display:grid;gap:4px;min-width:0">Minimum puan <select style="width:100%;min-width:0" id="predictionMin" onchange="renderGames()"><option value="60">60</option><option value="70" selected>70</option><option value="75">75</option><option value="80">80</option><option value="85">85</option><option value="90">90</option></select></label>
+<button style="grid-column:1/-1" onclick="showSelectedMatches()">Günlük maçları getir</button>
+</div>
+<p id="predictionSummary" class="muted"></p>
 </div>
 
 <div id="reportControls" hidden><button type="button" id="msReportToggle" aria-expanded="false" aria-controls="msReport" onclick="toggleReport('msReport',this,loadMsReport)">MS1 / MS0 / MS2 · Tuttu / Yattı</button> <button type="button" id="recommendationToggle" aria-expanded="false" aria-controls="recommendationResults" onclick="toggleReport('recommendationResults',this,()=>loadRecommendationResults(true))">Sistem Önerisi Sonuçları</button></div>
