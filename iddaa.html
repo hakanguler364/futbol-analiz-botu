@@ -147,29 +147,51 @@ function render(selected) {
     output.prepend(message);
    }
   }
-  function showError(error) {
-   output.textContent = error.matchUnverified
-    ? 'Bültende var · Analiz kaynağında eşleşme doğrulanamadı. Geçmiş maçlar, ilk yarı skorları ve ikili rekabet verileri kontrol edilemedi.'
-    : error.message;
+  function showBulletinCard() {
+   const title = document.createElement('strong');
+   title.textContent = row.league;
+   const fields = document.createElement('dl');
+   const scoreText = score => Array.isArray(score) && score.length === 2 &&
+    score.every(Number.isInteger) ? score.join('–') : '—';
+   for (const [label, value] of [
+    ['Puan durumu · sıra ve puan', '—'],
+    ['İlk yarı skoru', scoreText(row.half)],
+    ['Maç skoru', scoreText(row.score)],
+    ['İlk yarı gol analizi', '—'],
+    ['Son 5 maç', '—'],
+    ['İkili rekabet', '—'],
+    ['Sistem tahmini', '—']
+   ]) {
+    const term = document.createElement('dt');
+    term.textContent = label;
+    const description = document.createElement('dd');
+    description.textContent = value;
+    fields.append(term, description);
+   }
+   output.replaceChildren(title, fields);
   }
+  showBulletinCard();
   if(cache.has(row.id)) {
    const cached = cache.get(row.id);
    button.hidden = true;
-   cached.then(show).catch(error => { showError(error); button.hidden = false; });
+   cached.then(show).catch(() => { showBulletinCard(); button.hidden = false; });
   }
   button.addEventListener('click', async () => {
    button.disabled = true;
-   output.textContent = 'Maç verileri yükleniyor…';
+   button.textContent = 'Maç verileri yükleniyor…';
    const pending = cache.get(row.id) || get('/api/analyze/iddaa/' + row.id + '?date=' + encodeURIComponent(date))
     .then(data => data.view || analysisView(data, enabledPanels));
    cache.set(row.id, pending);
    try {
     show(await pending);
     button.hidden = true;
-   } catch(error) {
+   } catch {
     cache.delete(row.id);
-    showError(error);
-   } finally { button.disabled = false; }
+    showBulletinCard();
+   } finally {
+    button.disabled = false;
+    button.textContent = 'Verileri yükle';
+   }
   });
   details.append(label, button, output);
   fixtures.append(details);
