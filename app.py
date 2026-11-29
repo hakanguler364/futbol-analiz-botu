@@ -299,8 +299,10 @@ def soccerway_events(league, *, max_age=300):
 
 def soccerway_recent(match, side):
     league = match["espn_league"]
-    team_id = match[side + "Team"].get("soccerway_id")
-    if not team_id:
+    team = match[side + "Team"]
+    team_id = team.get("soccerway_id")
+    swiss_name = iddaa_team_key(team.get("name")) if league == "sui.1" else ""
+    if not team_id and not swiss_name:
         return None
     cutoff = datetime.datetime.fromisoformat(match["utcDate"])
     first_day = season_start(match["utcDate"], league)
@@ -310,13 +312,19 @@ def soccerway_recent(match, side):
         if kickoff >= cutoff or day < first_day or event.get("AB") != "3":
             continue
         teams = (event.get("PX"), event.get("PY"))
-        if team_id not in teams:
+        if team_id and team_id in teams:
+            pos = teams.index(team_id)
+        elif swiss_name:
+            names = [iddaa_team_key(event.get(field)) for field in ("CX", "AF")]
+            if names.count(swiss_name) != 1:
+                continue
+            pos = names.index(swiss_name)
+        else:
             continue
         try:
             scores = int(event["AG"]), int(event["AH"])
         except (KeyError, ValueError):
             continue
-        pos = teams.index(team_id)
         rows.append({
             "date": day, "opponent": event["CX" if pos else "AF"],
             "venue": ("home", "away")[pos], "scored": scores[pos],
@@ -724,7 +732,9 @@ def iddaa_fixtures(day):
 def iddaa_team_key(name):
     aliases = {"intermilan": "inter", "internazionale": "inter",
                "juventusturin": "juventus", "bayernmunich": "bayernmunchen",
-               "wsgswarovskitirol": "wsgtirol", "tottenhamhotspur": "tottenham"}
+               "wsgswarovskitirol": "wsgtirol", "tottenhamhotspur": "tottenham",
+               "bscyoungboys": "youngboys", "youngboysbern": "youngboys",
+               "thunberneroberland": "thun", "stgallen1879": "stgallen"}
     normalized = team_match_key(re.sub(r"\b(?:FC|FK|SK|CF|AFC|AC|AS)\b", "", name or "", flags=re.I))
     return aliases.get(normalized, normalized)
 
@@ -1927,7 +1937,9 @@ def analyze_uncached(match):
                 value = openliga_recent(match, "home" if key == "home_last5" else "away")
             elif match.get("source") == "ESPN" or match.get("espn_league"):
                 side = "home" if key == "home_last5" else "away"
-                value = soccerway_recent(match, side) if match.get("source") == "Soccerway" else None
+                value = soccerway_recent(match, side) if (
+                    match.get("source") == "Soccerway" or match.get("espn_league") == "sui.1"
+                ) else None
                 if not value or not value.get("games"):
                     try:
                         value = espn_recent(match, side)
