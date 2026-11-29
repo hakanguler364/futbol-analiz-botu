@@ -733,6 +733,7 @@ def iddaa_fixtures(day):
 
 def iddaa_team_key(name):
     aliases = {"unionstgilloise": "unionsaintgilloise",
+               "bdortmund": "borussiadortmund", "bayer04leverkusen": "bayerleverkusen",
                "intermilan": "inter", "internazionale": "inter",
                "juventusturin": "juventus", "bayernmunich": "bayernmunchen",
                "wsgswarovskitirol": "wsgtirol", "tottenhamhotspur": "tottenham",
@@ -763,6 +764,18 @@ def iddaa_daily_bulletin(day):
             )
             for expired in sorted(IDDAA_BULLETIN_ROWS)[:-7]:
                 del IDDAA_BULLETIN_ROWS[expired]
+    unique_rows = {}
+    for row in rows:
+        teams = iddaa_fixture_key(row["home"], row["away"])
+        key = (row["leagueId"], fixture_kickoff(row["kickoff"]), teams)
+        previous = unique_rows.get(key)
+        if previous is None or (
+            team_match_key(row["home"]) == teams[0]
+            and team_match_key(previous["home"]) != teams[0]
+        ):
+            unique_rows[key] = row
+    rows = list(unique_rows.values())
+
     active = {}
     league_ids = {}
     for row in rows:
