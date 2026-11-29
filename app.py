@@ -301,8 +301,8 @@ def soccerway_recent(match, side):
     league = match["espn_league"]
     team = match[side + "Team"]
     team_id = team.get("soccerway_id")
-    swiss_name = iddaa_team_key(team.get("name")) if league == "sui.1" else ""
-    if not team_id and not swiss_name:
+    normalized_name = iddaa_team_key(team.get("name"))
+    if not team_id and not normalized_name:
         return None
     cutoff = datetime.datetime.fromisoformat(match["utcDate"])
     first_day = season_start(match["utcDate"], league)
@@ -314,11 +314,13 @@ def soccerway_recent(match, side):
         teams = (event.get("PX"), event.get("PY"))
         if team_id and team_id in teams:
             pos = teams.index(team_id)
-        elif swiss_name:
+        elif normalized_name:
             names = [iddaa_team_key(event.get(field)) for field in ("CX", "AF")]
-            if names.count(swiss_name) != 1:
+            if names.count(normalized_name) != 1:
                 continue
-            pos = names.index(swiss_name)
+            pos = names.index(normalized_name)
+            if team_id and teams[pos] and teams[pos] != team_id:
+                continue
         else:
             continue
         try:
@@ -813,6 +815,8 @@ def iddaa_analysis_match(day, mid):
         "İtalya Serie B": "ita.2", "Almanya Bundesliga": "ger.1",
         "Fransa Ligue 1": "fra.1", "Brezilya Serie A": "bra.1",
         "İsviçre Süper Ligi": "sui.1", "İsviçre Süper Lig": "sui.1",
+        "Hollanda Eredivisie": "ned.1", "Hollanda 2. Lig": "ned.2",
+        "Hollanda Eerste Divisie": "ned.2",
         "Macaristan NB I": "hun.1",
     }
     league = league_codes.get(fixture.get("league"))
@@ -1324,7 +1328,7 @@ def merge_open_matchday_recent(match, side, primary):
 
     def history_key(name):
         key = team_match_key(name)
-        return aliases.get(key, key)
+        return iddaa_team_key(aliases.get(key, name))
 
     team = history_key(match[side + "Team"].get("name", ""))
     if not team:
@@ -1938,7 +1942,9 @@ def analyze_uncached(match):
             elif match.get("source") == "ESPN" or match.get("espn_league"):
                 side = "home" if key == "home_last5" else "away"
                 value = soccerway_recent(match, side) if (
-                    match.get("source") == "Soccerway" or match.get("espn_league") == "sui.1"
+                    match.get("source") == "Soccerway" or (
+                        match.get("espn_league") in SOCCERWAY_LEAGUES and not team.get("id")
+                    )
                 ) else None
                 if not value or not value.get("games"):
                     try:
