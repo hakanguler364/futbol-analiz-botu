@@ -181,11 +181,13 @@ def fixture_utc_days(day):
     return tuple(value.astimezone(datetime.timezone.utc).date() for value in (local_start, local_end))
 
 
-def kickoff_day(value):
+def fixture_kickoff(value):
     kickoff = datetime.datetime.fromisoformat(value.replace("Z", "+00:00"))
-    if kickoff.tzinfo is None:
-        kickoff = kickoff.replace(tzinfo=datetime.timezone.utc)
-    return kickoff.astimezone(ISTANBUL).date()
+    return kickoff if kickoff.tzinfo else kickoff.replace(tzinfo=datetime.timezone.utc)
+
+
+def kickoff_day(value):
+    return fixture_kickoff(value).astimezone(ISTANBUL).date()
 
 
 ESPN_LEAGUES = ["eng.1","eng.2","eng.3","eng.4","eng.fa","eng.league_cup","esp.1","esp.2","esp.copa_del_rey","ger.1","ger.2","ger.3","ger.dfb_pokal","ita.1","ita.2","ita.coppa_italia","fra.1","fra.2","fra.coupe_de_france","tur.1","tur.2","tur.cup","ned.1","ned.2","ned.cup","por.1","por.2","por.taca.portugal","bel.1","bel.2","sco.1","sco.2","sco.3","sco.4","sco.fa","irl.1","nir.1","wal.1","aut.1","sui.1","den.1","nor.1","swe.1","fin.1","pol.1","cze.1","gre.1","rou.1","rus.1","ukr.1","cro.1","srb.1","hun.1","usa.1","usa.open","mex.1","mex.2","bra.1","bra.2","bra.copa","arg.1","arg.2","col.1","chi.1","uru.1","par.1","per.1","ecu.1","ven.1","bol.1","crc.1","hon.1","gua.1","slv.1","ksa.1","uae.1","qat.1","ind.1","jpn.1","jpn.2","kor.1","chn.1","aus.1","aus.2","idn.1","tha.1","mys.1","sgp.1","uefa.champions","uefa.europa","uefa.europa.conf","uefa.nations","uefa.euro","uefa.euro.qualifying","fifa.world","fifa.worldq.uefa","fifa.worldq.conmebol","fifa.worldq.concacaf","fifa.worldq.afc","fifa.worldq.caf","fifa.friendly","concacaf.champions","conmebol.libertadores","conmebol.sudamericana","afc.champions","caf.champions","fifa.club.world_cup"]
@@ -725,13 +727,13 @@ def iddaa_daily_bulletin(day):
         if not scores.get("full"):
             continue
         home, away = match["homeTeam"], match["awayTeam"]
-        kickoff = datetime.datetime.fromisoformat(match["utcDate"].replace("Z", "+00:00"))
+        kickoff = fixture_kickoff(match["utcDate"])
         compatible = {
             row["id"]: row
             for home_name in (home.get("name"), home.get("shortName"))
             for away_name in (away.get("name"), away.get("shortName"))
             for row in active.get(iddaa_fixture_key(home_name, away_name), ())
-            if abs((kickoff - datetime.datetime.fromisoformat(row["kickoff"])).total_seconds()) <= 1800
+            if abs((kickoff - fixture_kickoff(row["kickoff"])).total_seconds()) <= 1800
         }
         if compatible:
             if len(compatible) == 1:
@@ -744,7 +746,7 @@ def iddaa_daily_bulletin(day):
                "kickoff": kickoff.isoformat(), "score": scores["full"], "half": scores.get("half")}
         rows.append(row)
         active.setdefault(iddaa_fixture_key(row["home"], row["away"]), []).append(row)
-    return sorted(rows, key=lambda row: datetime.datetime.fromisoformat(row["kickoff"]))
+    return sorted(rows, key=lambda row: fixture_kickoff(row["kickoff"]))
 
 
 def iddaa_analysis_match(day, mid):
@@ -770,7 +772,7 @@ def iddaa_analysis_match(day, mid):
                        for wanted, team in zip(expected, names)):
                 continue
             try:
-                actual = datetime.datetime.fromisoformat(match["utcDate"].replace("Z", "+00:00"))
+                actual = fixture_kickoff(match["utcDate"])
                 if abs((kickoff - actual).total_seconds()) <= 1800:
                     verified[match["id"]] = match
             except (KeyError, TypeError, ValueError):
