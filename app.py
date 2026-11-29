@@ -831,6 +831,7 @@ def iddaa_analysis_match(day, mid, *, allow_bulletin_history=False):
         "Hollanda Eredivisie": "ned.1", "Hollanda 2. Lig": "ned.2",
         "Hollanda Eerste Divisie": "ned.2",
         "Macaristan NB I": "hun.1",
+        "Romanya 1. Lig": "rou.1",
     }
     league = league_codes.get(fixture.get("league"))
     for scope in (league, None) if league else (None,):
