@@ -693,7 +693,7 @@ def iddaa_fixtures(day):
 def iddaa_team_key(name):
     aliases = {"intermilan": "inter", "internazionale": "inter",
                "juventusturin": "juventus", "bayernmunich": "bayernmunchen",
-               "wsgswarovskitirol": "wsgtirol"}
+               "wsgswarovskitirol": "wsgtirol", "tottenhamhotspur": "tottenham"}
     normalized = team_match_key(re.sub(r"\b(?:FC|FK|SK|CF|AFC|AC|AS)\b", "", name or "", flags=re.I))
     return aliases.get(normalized, normalized)
 
