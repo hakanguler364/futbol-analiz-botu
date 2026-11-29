@@ -195,6 +195,7 @@ ESPN_LEAGUES = ["eng.1","eng.2","eng.3","eng.4","eng.fa","eng.league_cup","esp.1
 SOCCERWAY_LEAGUES = {'pol.2': ('Polonya 1. Liga', ['poland/division-1']), 'pol.3': ('Polonya 2. Liga', ['poland/division-2']), 'cze.2': ('Çekya 2. Ligi', ['czech-republic/chnl']), 'ita.3': ('İtalya Serie C', ['italy/serie-c-group-a', 'italy/serie-c-group-b', 'italy/serie-c-group-c'])}
 SOCCERWAY_LEAGUES.update({
     "tur.2": ("Türkiye 1. Lig", ["turkey/1-lig"]),
+    "sui.1": ("İsviçre Süper Ligi", ["switzerland/super-league"]),
     "egy.2": ("Mısır 2. Ligi A Grubu", ["egypt/division-2-a"]),
 })
 ESPN_LEAGUES.extend(league for league in SOCCERWAY_LEAGUES if league not in ESPN_LEAGUES)
@@ -772,6 +773,7 @@ def iddaa_analysis_match(day, mid):
         "İspanya La Liga": "esp.1", "İtalya Serie A": "ita.1",
         "İtalya Serie B": "ita.2", "Almanya Bundesliga": "ger.1",
         "Fransa Ligue 1": "fra.1", "Brezilya Serie A": "bra.1",
+        "İsviçre Süper Ligi": "sui.1", "İsviçre Süper Lig": "sui.1",
         "Macaristan NB I": "hun.1",
     }
     league = league_codes.get(fixture.get("league"))
