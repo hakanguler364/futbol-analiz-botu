@@ -653,6 +653,68 @@ EGYPT_SEASON_20261115 = {
     "Pharco": (12, 18, 12), "El Entag El Harby": (12, 19, 16),
     "Tersana": (12, 13, 9), "WE SC": (12, 16, 11),
 }
+IDDAA_BASE = "https://sportsbookv2.iddaa.com/sportsbook/"
+IDDAA_CACHE = {}
+IDDAA_LOCK = Lock()
+
+
+def iddaa_feed(path, ttl):
+    with IDDAA_LOCK:
+        cached = IDDAA_CACHE.get(path)
+        if not cached or time.monotonic() - cached[0] >= ttl:
+            with urllib.request.urlopen(IDDAA_BASE + path, timeout=12) as response:
+                payload = json.load(response)
+            if payload.get("isSuccess") is not True:
+                raise RuntimeError("İddaa bülteni şu anda alınamadı.")
+            cached = IDDAA_CACHE[path] = (time.monotonic(), payload["data"])
+        return cached[1]
+
+
+def iddaa_fixtures(day):
+    competitions = {row["i"]: row["n"] for row in iddaa_feed("competitions", 3600)
+                    if row.get("si") == "1"}
+    rows = []
+    for event in iddaa_feed("events?st=1&type=1&version=0", 90)["events"]:
+        if event.get("sid") != 1 or not event.get("hn") or not event.get("an"):
+            continue
+        kickoff = datetime.datetime.fromtimestamp(event["d"], ISTANBUL)
+        if kickoff.date().isoformat() != day:
+            continue
+        league = competitions.get(event["ci"], "Lig adı alınamadı")
+        if re.search(r"kadın|women|femenin|feminin|frauen|damen|bayan", league, re.I):
+            continue
+        rows.append({"id": event["i"], "leagueId": event["ci"], "league": league,
+                     "home": event["hn"], "away": event["an"], "kickoff": kickoff.isoformat()})
+    return sorted(rows, key=lambda row: (row["kickoff"], row["id"]))
+
+
+def iddaa_analysis_match(day, mid):
+    fixture = next((row for row in iddaa_fixtures(day) if row["id"] == mid), None)
+    if fixture is None:
+        return None
+    kickoff = datetime.datetime.fromisoformat(fixture["kickoff"])
+    aliases = {"intermilan": "inter", "internazionale": "inter",
+               "juventusturin": "juventus", "bayernmunich": "bayernmunchen"}
+    def key(name):
+        normalized = team_match_key(re.sub(r"(?:FC|FK|SK|CF|AFC|AC|AS)", "", name or "", flags=re.I))
+        return aliases.get(normalized, normalized)
+    expected = (key(fixture["home"]), key(fixture["away"]))
+    candidates, _ = matches(day)
+    verified = {}
+    for match in candidates:
+        names = [match[side + "Team"] for side in ("home", "away")]
+        if not all(wanted and wanted in {key(team.get(field)) for field in ("name", "shortName")}
+                   for wanted, team in zip(expected, names)):
+            continue
+        try:
+            actual = datetime.datetime.fromisoformat(match["utcDate"].replace("Z", "+00:00"))
+            if abs((kickoff - actual).total_seconds()) <= 1800:
+                verified[match["id"]] = match
+        except (KeyError, TypeError, ValueError):
+            continue
+    return next(iter(verified.values())) if len(verified) == 1 else None
+
+
 def egypt_season_fallback(name):
     row = EGYPT_SEASON_20261115.get({"Al Dakhleia": "El Dakhleya"}.get(name, name))
     if not row:
@@ -2288,8 +2350,8 @@ class Handler(AccessHandler, http.server.BaseHTTPRequestHandler):
         path = parsed.path
         if self.membership_gate(path, "GET"):
             return
-        if path == "/":
-            self.access_page("index.html")
+        if path in ("/", "/iddaa"):
+            self.access_page("iddaa.html" if path == "/iddaa" else "index.html")
             return
         try:
             if path == "/api/status":
@@ -2362,18 +2424,30 @@ class Handler(AccessHandler, http.server.BaseHTTPRequestHandler):
                            "message": "Bu tarih için kaynaklardan maç doğrulanamadı."
                            if not items else ""})
                 return
+            if path == "/api/iddaa":
+                day = valid_date(urllib.parse.parse_qs(parsed.query).get("date", [istanbul_today().isoformat()])[0])
+                self.send({"matches": iddaa_fixtures(day)})
+                return
             if path.startswith("/api/analyze/"):
                 mid = int(path.rsplit("/", 1)[1])
-                match = MATCH_CACHE.get("by_id", {}).get(mid)
-                if not match:
-                    date = urllib.parse.parse_qs(parsed.query).get(
-                        "date", [istanbul_today().isoformat()]
-                    )[0]
-                    items, _ = matches(date)
-                    match = next((m for m in items if m["id"] == mid), None)
-                if not match:
-                    self.send({"error": "Mac bulunamadi"}, 404)
-                    return
+                if path.startswith("/api/analyze/iddaa/"):
+                    day = valid_date(urllib.parse.parse_qs(parsed.query).get("date", [""])[0])
+                    match = iddaa_analysis_match(day, mid)
+                    if not match:
+                        self.send({"error": "Maç analiz kaynaklarıyla güvenli biçimde eşleştirilemedi."}, 404)
+                        return
+                    mid = match["id"]
+                else:
+                    match = MATCH_CACHE.get("by_id", {}).get(mid)
+                    if not match:
+                        date = urllib.parse.parse_qs(parsed.query).get(
+                            "date", [istanbul_today().isoformat()]
+                        )[0]
+                        items, _ = matches(date)
+                        match = next((m for m in items if m["id"] == mid), None)
+                    if not match:
+                        self.send({"error": "Mac bulunamadi"}, 404)
+                        return
                 output = dict(analyze(match))
                 output["data_complete"] = complete_match_data(output)
                 CACHE[mid] = output

@@ -74,7 +74,7 @@ class AccessHandler:
             try:
                 member = membership.authenticate(db, self.token(), count_analysis=path.startswith("/api/analyze/"))
             except PermissionError:
-                if method == "GET" and path in ("/", "/admin"):
+                if method == "GET" and path in ("/", "/admin", "/iddaa"):
                     self.access_page("lock.html")
                 else:
                     self.send({"error": "Giriş yapmanız gerekiyor"}, 401)
@@ -217,7 +217,11 @@ class AccessHandler:
 
     def access_page(self, filename):
         body = (PAGES / filename).read_bytes()
-        if filename == "index.html":
+        if filename == "iddaa.html":
+            dashboard = (PAGES / "index.html").read_bytes()
+            styles = dashboard.split(b"<style>", 1)[1].split(b"</style>", 1)[0]
+            body = body.replace(b"/* SHARED_DASHBOARD_STYLES */", styles)
+        if filename in ("index.html", "iddaa.html"):
             body = body.replace(b"/* SHARED_ANALYSIS_VIEW */", ANALYSIS_VIEW.encode("utf-8"))
             if self.membership_path and not self.current_member["is_admin"]:
                 panels = json.dumps(self.current_panels).encode("ascii")

@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>İddaa Bülteni</title>
+<style>
+/* SHARED_DASHBOARD_STYLES */
+.bulletin { display:grid;grid-template-columns:minmax(95px, 24%) minmax(0,1fr); gap:12px; align-items:start }
+.bulletin aside { display:grid;gap:6px; position:sticky;top:8px;max-height:85vh;overflow:auto }
+.bulletin button { width:100%;text-align:left;margin:0;overflow-wrap:anywhere }
+.bulletin button[aria-pressed="true"], .bulletin .load-match { background:#087568;color:#fff }
+.bulletin summary { padding:10px;cursor:pointer;font-weight:700;overflow-wrap:anywhere }
+.bulletin details { margin-bottom:7px }
+.bulletin h2 { margin:0 0 8px;font-size:18px }
+.bulletin a, main > a { color:#5eead4 }
+</style></head>
+<body><main>
+<a href="/">← Analiz Merkezi</a>
+<h1>İddaa Bülteni</h1>
+<label>Maç tarihi <input type="date" id="day"></label>
+<p id="status" role="status"></p>
+<div class="bulletin">
+<div><h2>Ligler</h2><aside id="leagues" aria-label="Lig seçimi"></aside></div>
+<section aria-label="Maçlar"><h2>Maçlar</h2><div id="fixtures"></div></section>
+</div>
+</main>
+<script>
+/* SHARED_ANALYSIS_VIEW */
+const enabledPanels = /* ENABLED_PANELS */ null;
+const day = document.getElementById('day');
+const status = document.getElementById('status');
+const leagues = document.getElementById('leagues');
+const fixtures = document.getElementById('fixtures');
+const timeFormat = new Intl.DateTimeFormat('tr-TR',{timeZone:'Europe/Istanbul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const dateFormat = new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Istanbul',year:'numeric',month:'2-digit',day:'2-digit'});
+let request = 0;
+let rows = [];
+let results = new Map();
+async function get(url) {
+ const response = await fetch(url);
+ const data = await response.json();
+ if(!response.ok) throw new Error(data.error || 'İstek tamamlanamadı.');
+ return data;
+}
+function render(selected) {
+ for(const button of leagues.children) button.setAttribute('aria-pressed', String(button.dataset.league === selected));
+ fixtures.replaceChildren();
+ const visible = rows.filter(row => !selected || String(row.leagueId) === selected);
+ status.textContent = visible.length + ' maç';
+ for(const row of visible) {
+  const details = document.createElement('details');
+  details.className = 'card';
+  const label = document.createElement('summary');
+  label.textContent = timeFormat.format(new Date(row.kickoff)) + ' · ' + row.home + ' – ' + row.away;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'load-match';
+  button.textContent = 'Verileri yükle';
+  const output = document.createElement('div');
+  output.setAttribute('aria-live','polite');
+  const cache = results;
+  const date = day.value;
+  function show(view) {
+   output.innerHTML = view.html || '';
+   if (!view.hasAnalysisData || view.missingData || view.insufficient?.length) {
+    const labels = {ms1:'MS1',ms0:'MS0',ms2:'MS2',half05:'İlk yarı 0,5 üst',full25:'90 dk 2,5 üst'};
+    const missing = (view.insufficient || []).map(key => labels[key]).filter(Boolean);
+    const message = document.createElement('p');
+    message.textContent = missing.length ? 'Yetersiz veri: ' + missing.join(', ') : 'Analiz verisi eksik.';
+    output.prepend(message);
+   }
+  }
+  if(cache.has(row.id)) {
+   const cached = cache.get(row.id);
+   button.hidden = true;
+   cached.then(show).catch(error => { output.textContent = error.message; button.hidden = false; });
+  }
+  button.addEventListener('click', async () => {
+   button.disabled = true;
+   output.textContent = 'Maç verileri yükleniyor…';
+   const pending = cache.get(row.id) || get('/api/analyze/iddaa/' + row.id + '?date=' + encodeURIComponent(date))
+    .then(data => data.view || analysisView(data, enabledPanels));
+   cache.set(row.id, pending);
+   try {
+    show(await pending);
+    button.hidden = true;
+   } catch(error) {
+    cache.delete(row.id);
+    output.textContent = error.message;
+   } finally { button.disabled = false; }
+  });
+  details.append(label, button, output);
+  fixtures.append(details);
+ }
+}
+async function load() {
+ const current = ++request;
+ results = new Map();
+ leagues.replaceChildren();
+ fixtures.replaceChildren();
+ status.textContent = 'Bülten yükleniyor…';
+ try {
+  const data = await get('/api/iddaa?date=' + encodeURIComponent(day.value));
+  if(current !== request) return;
+  rows = data.matches;
+  const names = new Map(rows.map(row => [String(row.leagueId),row.league]));
+  const options = [['','Tümü'], ...Array.from(names).sort((a,b)=>a[1].localeCompare(b[1],'tr'))];
+  for(const [id,name] of options) {
+   const button = document.createElement('button');
+   button.type = 'button';
+   button.dataset.league = id;
+   button.textContent = name;
+   button.addEventListener('click', () => render(id));
+   leagues.append(button);
+  }
+  render('');
+  if(!rows.length) status.textContent = 'Bu tarih için bültende maç bulunamadı.';
+ } catch(error) {
+  if(current === request) status.textContent = error.message;
+ }
+}
+day.value = dateFormat.format(new Date());
+day.addEventListener('change', load);
+load();
+</script></body></html>
