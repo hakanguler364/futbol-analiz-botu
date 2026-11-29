@@ -92,20 +92,24 @@ function render(selected) {
   line.append(kickoff, teams, rowScore);
   label.append(line);
   rowScore.setAttribute('aria-live', 'polite');
+  function showScore(finalScore, half) {
+   if (!Array.isArray(finalScore) || finalScore.length !== 2 ||
+       !finalScore.every(Number.isInteger)) return;
+   rowScore.textContent = 'MS ' + finalScore.join('–');
+   if (Array.isArray(half) && half.length === 2 && half.every(Number.isInteger)) {
+    const halfScore = document.createElement('small');
+    halfScore.style.display = 'block';
+    halfScore.textContent = 'İY ' + half.join('–');
+    rowScore.prepend(halfScore);
+   }
+  }
+  showScore(row.score, row.half);
   async function refreshScore() {
    if (Date.now() < Date.parse(row.kickoff)) return;
    try {
-    const {score: finalScore, half} = await get('/api/iddaa-score/' + encodeURIComponent(row.id) +
+    const {score, half} = await get('/api/iddaa-score/' + encodeURIComponent(row.id) +
      '?date=' + encodeURIComponent(date));
-    if (!Array.isArray(finalScore) || finalScore.length !== 2 ||
-        !finalScore.every(Number.isInteger)) return;
-    rowScore.textContent = 'MS ' + finalScore.join('–');
-    if (Array.isArray(half) && half.length === 2 && half.every(Number.isInteger)) {
-     const halfScore = document.createElement('small');
-     halfScore.style.display = 'block';
-     halfScore.textContent = 'İY ' + half.join('–');
-     rowScore.prepend(halfScore);
-    }
+    showScore(score, half);
    } catch {
     // The score lookup is independent of the analysis button.
    }

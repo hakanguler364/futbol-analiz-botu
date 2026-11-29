@@ -688,17 +688,71 @@ def iddaa_fixtures(day):
     return sorted(rows, key=lambda row: (row["kickoff"], row["id"]))
 
 
+def iddaa_team_key(name):
+    aliases = {"intermilan": "inter", "internazionale": "inter",
+               "juventusturin": "juventus", "bayernmunich": "bayernmunchen",
+               "wsgswarovskitirol": "wsgtirol"}
+    normalized = team_match_key(re.sub(r"\b(?:FC|FK|SK|CF|AFC|AC|AS)\b", "", name or "", flags=re.I))
+    return aliases.get(normalized, normalized)
+
+
+def iddaa_fixture_key(home, away):
+    return iddaa_team_key(home), iddaa_team_key(away)
+
+
+def iddaa_daily_bulletin(day):
+    bulletin_error = None
+    try:
+        rows = iddaa_fixtures(day)
+    except (OSError, ValueError, RuntimeError) as exc:
+        bulletin_error = exc
+        rows = []
+        print(f"IDDAA_BULLETIN_ERROR {type(exc).__name__}", flush=True)
+    active = {}
+    league_ids = {}
+    for row in rows:
+        active.setdefault(iddaa_fixture_key(row["home"], row["away"]), []).append(row)
+        league_ids.setdefault(team_match_key(row["league"]), row["leagueId"])
+    try:
+        fixtures, _ = matches(day)
+    except (OSError, ValueError, RuntimeError) as exc:
+        print(f"IDDAA_DAILY_FIXTURES_ERROR {type(exc).__name__}", flush=True)
+        if bulletin_error:
+            raise bulletin_error from exc
+        return rows
+    for match in fixtures:
+        scores = final_scores(match)
+        if not scores.get("full"):
+            continue
+        home, away = match["homeTeam"], match["awayTeam"]
+        kickoff = datetime.datetime.fromisoformat(match["utcDate"].replace("Z", "+00:00"))
+        compatible = {
+            row["id"]: row
+            for home_name in (home.get("name"), home.get("shortName"))
+            for away_name in (away.get("name"), away.get("shortName"))
+            for row in active.get(iddaa_fixture_key(home_name, away_name), ())
+            if abs((kickoff - datetime.datetime.fromisoformat(row["kickoff"])).total_seconds()) <= 1800
+        }
+        if compatible:
+            if len(compatible) == 1:
+                next(iter(compatible.values())).update(score=scores["full"], half=scores.get("half"))
+            continue
+        league = match.get("competition", {}).get("name") or "Lig adı alınamadı"
+        league = {"Turkish Super Lig": "Türkiye Süper Lig", "Turkish 1. Lig": "Türkiye 1. Lig"}.get(league, league)
+        row = {"id": f"daily:{match['id']}", "leagueId": league_ids.get(team_match_key(league), league),
+               "league": league, "home": home["name"], "away": away["name"],
+               "kickoff": kickoff.isoformat(), "score": scores["full"], "half": scores.get("half")}
+        rows.append(row)
+        active.setdefault(iddaa_fixture_key(row["home"], row["away"]), []).append(row)
+    return sorted(rows, key=lambda row: datetime.datetime.fromisoformat(row["kickoff"]))
+
+
 def iddaa_analysis_match(day, mid):
     fixture = next((row for row in iddaa_fixtures(day) if row["id"] == mid), None)
     if fixture is None:
         return None
     kickoff = datetime.datetime.fromisoformat(fixture["kickoff"])
-    aliases = {"intermilan": "inter", "internazionale": "inter",
-               "juventusturin": "juventus", "bayernmunich": "bayernmunchen"}
-    def key(name):
-        normalized = team_match_key(re.sub(r"\b(?:FC|FK|SK|CF|AFC|AC|AS)\b", "", name or "", flags=re.I))
-        return aliases.get(normalized, normalized)
-    expected = (key(fixture["home"]), key(fixture["away"]))
+    expected = iddaa_fixture_key(fixture["home"], fixture["away"])
     league_codes = {
         "Türkiye Süper Lig": "tur.1", "İngiltere Premier Lig": "eng.1",
         "İspanya La Liga": "esp.1", "İtalya Serie A": "ita.1",
@@ -712,7 +766,7 @@ def iddaa_analysis_match(day, mid):
         verified = {}
         for match in candidates:
             names = [match[side + "Team"] for side in ("home", "away")]
-            if not all(wanted and wanted in {key(team.get(field)) for field in ("name", "shortName")}
+            if not all(wanted and wanted in {iddaa_team_key(team.get(field)) for field in ("name", "shortName")}
                        for wanted, team in zip(expected, names)):
                 continue
             try:
@@ -2437,7 +2491,7 @@ class Handler(AccessHandler, http.server.BaseHTTPRequestHandler):
                 return
             if path == "/api/iddaa":
                 day = valid_date(urllib.parse.parse_qs(parsed.query).get("date", [istanbul_today().isoformat()])[0])
-                self.send({"matches": iddaa_fixtures(day)})
+                self.send({"matches": iddaa_daily_bulletin(day)})
                 return
             if path.startswith("/api/iddaa-score/"):
                 day = valid_date(urllib.parse.parse_qs(parsed.query).get("date", [""])[0])
@@ -2446,10 +2500,15 @@ class Handler(AccessHandler, http.server.BaseHTTPRequestHandler):
                 self.send({"score": scores.get("full"), "half": scores.get("half")})
                 return
             if path.startswith("/api/analyze/"):
-                mid = int(path.rsplit("/", 1)[1])
+                raw_id = path.rsplit("/", 1)[1]
+                mid = int(raw_id.removeprefix("daily:"))
                 if path.startswith("/api/analyze/iddaa/"):
                     day = valid_date(urllib.parse.parse_qs(parsed.query).get("date", [""])[0])
-                    match = iddaa_analysis_match(day, mid)
+                    if raw_id.startswith("daily:"):
+                        fixtures, _ = matches(day)
+                        match = next((row for row in fixtures if row["id"] == mid), None)
+                    else:
+                        match = iddaa_analysis_match(day, mid)
                     if not match:
                         self.send({"error": "Maç analiz kaynaklarıyla güvenli biçimde eşleştirilemedi.",
                                    "match_unverified": True}, 404)
