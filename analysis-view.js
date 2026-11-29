@@ -329,6 +329,16 @@ const systemMsCards=[['MS 1',msResult.ms1],['MS 0',msResult.ms0],['MS 2',msResul
 const missingDataRibbon=showMissingDataRibbon?'<div class="missing-data-ribbon" aria-hidden="true">EKSİK VERİ</div>':'';
 const systemPanel=!(recommendedStatus||extraFullStatus||over25Status||half05Status||championsStatus||systemMsCards)?'':'<div class="panel full system-panel'+(showMissingDataRibbon?' has-missing-data':'')+'" style="border-width:1px;padding:7px"><h3 style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>🎯 Sistem Önerisi</span>' +'</h3><div class="inner"><h4>⚽ '+systemTeams+'</h4>'+recommendedStatus+extraFullStatus+over25Status+half05Status+championsStatus+'<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-top:5px">'+systemMsCards+'</div></div><small>Yeşil: ilgili tahminin verisi yeterli, model puanı 80 veya üzeri ve risk kontrolü uygun. Eksik Veri uyarısı maçın diğer analizlerini de kapsar. Model puanı başarı garantisi değildir.</small>'+goalConflictWarning+missingDataRibbon+'</div>';
 
+const coverage = [
+ ['İç saha maçları', fullCounts[0], 8, ['goals', 'averages', 'halftime']],
+ ['Deplasman maçları', fullCounts[1], 8, ['goals', 'averages', 'halftime']],
+ ['İç saha ilk yarı skorları', homeHalf.length, Math.max(5, fullCounts[0]), ['halftime']],
+ ['Deplasman ilk yarı skorları', awayHalf.length, Math.max(5, fullCounts[1]), ['halftime']],
+ ['Genel ikili rekabet', latestH2h.count, 10, ['h2h']],
+ ['Ev sahibinin sahasındaki ikili rekabet', h?.venue_last5?.count ?? 0, 5, ['venue']]
+].filter(([, , , panels]) => enabled === null || enabled.includes('systemPrediction') ||
+ panels.some(panel => enabled.includes(panel)))
+ .map(([label, count, target]) => ({label, count, target}));
 const predictionWarnings=[];
 for(const [name,section,venue,full,half] of [[r.home,a,'İç saha',fullCounts[0],homeHalf.length],[r.away,b,'Dış saha',fullCounts[1],awayHalf.length]]){
  const total=section?.games?.length||0;
@@ -374,6 +384,7 @@ return {
   half05:{value:halfOverIndicator,status:overIndicatorStatus(halfOverIndicator,1.5),h2hBonus:h2hHalfBonus},
   full25:{value:fullOverIndicator,status:overIndicatorStatus(fullOverIndicator,3.5),h2hBonus:fullOverBonus}
  }}:{}),
+ coverage,
  missingData:showMissingDataRibbon,
  hasAnalysisData,
  ...(all?{counts}:{})

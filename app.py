@@ -2439,13 +2439,20 @@ class Handler(AccessHandler, http.server.BaseHTTPRequestHandler):
                 day = valid_date(urllib.parse.parse_qs(parsed.query).get("date", [istanbul_today().isoformat()])[0])
                 self.send({"matches": iddaa_fixtures(day)})
                 return
+            if path.startswith("/api/iddaa-score/"):
+                day = valid_date(urllib.parse.parse_qs(parsed.query).get("date", [""])[0])
+                match = iddaa_analysis_match(day, int(path.rsplit("/", 1)[1]))
+                scores = final_scores(match) if match else {}
+                self.send({"score": scores.get("full"), "half": scores.get("half")})
+                return
             if path.startswith("/api/analyze/"):
                 mid = int(path.rsplit("/", 1)[1])
                 if path.startswith("/api/analyze/iddaa/"):
                     day = valid_date(urllib.parse.parse_qs(parsed.query).get("date", [""])[0])
                     match = iddaa_analysis_match(day, mid)
                     if not match:
-                        self.send({"error": "Maç analiz kaynaklarıyla güvenli biçimde eşleştirilemedi."}, 404)
+                        self.send({"error": "Maç analiz kaynaklarıyla güvenli biçimde eşleştirilemedi.",
+                                   "match_unverified": True}, 404)
                         return
                     mid = match["id"]
                 else:

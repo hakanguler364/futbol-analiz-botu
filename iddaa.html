@@ -3,11 +3,17 @@
 <title>İddaa Bülteni</title>
 <style>
 /* SHARED_DASHBOARD_STYLES */
-.bulletin { display:grid;grid-template-columns:minmax(95px, 24%) minmax(0,1fr); gap:12px; align-items:start }
+main { width:100%;max-width:none }
+.bulletin { display:grid;grid-template-columns:clamp(60px, 15vw, 96px) minmax(0,1fr);gap:8px;align-items:start }
+.bulletin > section { min-width:0 }
+.bulletin aside button { padding:6px 4px;text-align:center;font-size:12px }
 .bulletin aside { display:grid;gap:6px; position:sticky;top:8px;max-height:85vh;overflow:auto }
 .bulletin button { width:100%;text-align:left;margin:0;overflow-wrap:anywhere }
 .bulletin button[aria-pressed="true"], .bulletin .load-match { background:#087568;color:#fff }
 .bulletin summary { padding:6px 8px;cursor:pointer;font-size:13px;font-weight:500;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
+.match-row { display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px;align-items:center;white-space:normal }
+.match-teams { min-width:0;overflow-wrap:anywhere }
+.match-score { text-align:right;white-space:nowrap; color:#86efac;font-weight:700;font-variant-numeric:tabular-nums }
 .bulletin details.card { margin:0 0 4px;padding:0;min-width:0 }
 .bulletin details[open] summary { white-space:normal;overflow-wrap:anywhere }
 .bulletin details > :not(summary) { margin:0 8px 6px;width:calc(100% - 16px) }
@@ -38,6 +44,18 @@ const leagues = document.getElementById('leagues');
 const fixtures = document.getElementById('fixtures');
 const timeFormat = new Intl.DateTimeFormat('tr-TR',{timeZone:'Europe/Istanbul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const dateFormat = new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Istanbul',year:'numeric',month:'2-digit',day:'2-digit'});
+function shortLeague(name) {
+ const known = {
+  'Türkiye Süper Lig': 'Süper Lig', 'Türkiye 1. Lig': 'TR 1. Lig',
+  'Türkiye 2. Lig': 'TR 2. Lig', 'İngiltere Premier Lig': 'Premier',
+  'İspanya La Liga': 'La Liga', 'İtalya Serie A': 'Serie A',
+  'İtalya Serie B': 'Serie B', 'Almanya Bundesliga': 'Bundesliga',
+  'Fransa Ligue 1': 'Ligue 1', 'UEFA Şampiyonlar Ligi': 'UEFA ŞL'
+ };
+ if (Object.hasOwn(known, name)) return known[name];
+ if (name.length <= 12) return name;
+ return name.split(/\s+/).map(word => /^\d/.test(word) ? word : word[0]).join('');
+}
 let request = 0;
 let rows = [];
 let results = new Map();
@@ -45,7 +63,11 @@ async function get(url, options) {
  const response = await fetch(url, options);
  if(response.status === 401) { location.reload(); throw new Error("Oturum sona erdi."); }
  const data = await response.json();
- if(!response.ok) throw new Error(data.error || 'İstek tamamlanamadı.');
+ if (!response.ok) {
+  const error = new Error(data.error || 'İstek tamamlanamadı.');
+  error.matchUnverified = data.match_unverified === true;
+  throw error;
+ }
  return data;
 }
 function render(selected) {
@@ -57,7 +79,40 @@ function render(selected) {
   const details = document.createElement('details');
   details.className = 'card';
   const label = document.createElement('summary');
-  label.textContent = timeFormat.format(new Date(row.kickoff)) + ' · ' + row.home + ' – ' + row.away;
+  const line = document.createElement('span');
+  line.className = 'match-row';
+  const kickoff = document.createElement('time');
+  kickoff.dateTime = row.kickoff;
+  kickoff.textContent = timeFormat.format(new Date(row.kickoff));
+  const teams = document.createElement('span');
+  teams.className = 'match-teams';
+  teams.textContent = row.home + ' – ' + row.away;
+  const rowScore = document.createElement('strong');
+  rowScore.className = 'match-score';
+  line.append(kickoff, teams, rowScore);
+  label.append(line);
+  rowScore.setAttribute('aria-live', 'polite');
+  async function refreshScore() {
+   if (Date.now() < Date.parse(row.kickoff)) return;
+   try {
+    const {score: finalScore, half} = await get('/api/iddaa-score/' + encodeURIComponent(row.id) +
+     '?date=' + encodeURIComponent(date));
+    if (!Array.isArray(finalScore) || finalScore.length !== 2 ||
+        !finalScore.every(Number.isInteger)) return;
+    rowScore.textContent = 'MS ' + finalScore.join('–');
+    if (Array.isArray(half) && half.length === 2 && half.every(Number.isInteger)) {
+     const halfScore = document.createElement('small');
+     halfScore.style.display = 'block';
+     halfScore.textContent = 'İY ' + half.join('–');
+     rowScore.prepend(halfScore);
+    }
+   } catch {
+    // The score lookup is independent of the analysis button.
+   }
+  }
+  details.addEventListener('toggle', () => {
+   if (details.open && !rowScore.textContent) refreshScore();
+  });
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'load-match';
@@ -68,6 +123,18 @@ function render(selected) {
   const date = day.value;
   function show(view) {
    output.innerHTML = view.html || '';
+   if (view.coverage?.length) {
+    const title = document.createElement('strong');
+    title.textContent = 'Maçın veri durumu';
+    const list = document.createElement('ul');
+    for (const {label, count, target} of view.coverage) {
+     const item = document.createElement('li');
+     const state = count === 0 ? 'Veri yok' : count < target ? 'Sınırlı veri' : 'Veri var';
+     item.textContent = label + ' · ' + state + ' (' + count + '/' + target + ')';
+     list.append(item);
+    }
+    output.prepend(title, list);
+   }
    if (!view.hasAnalysisData || view.missingData || view.insufficient?.length) {
     const labels = {ms1:'MS1',ms0:'MS0',ms2:'MS2',half05:'İlk yarı 0,5 üst',full25:'90 dk 2,5 üst'};
     const missing = (view.insufficient || []).map(key => labels[key]).filter(Boolean);
@@ -76,10 +143,15 @@ function render(selected) {
     output.prepend(message);
    }
   }
+  function showError(error) {
+   output.textContent = error.matchUnverified
+    ? 'Bültende var · Analiz kaynağında eşleşme doğrulanamadı. Geçmiş maçlar, ilk yarı skorları ve ikili rekabet verileri kontrol edilemedi.'
+    : error.message;
+  }
   if(cache.has(row.id)) {
    const cached = cache.get(row.id);
    button.hidden = true;
-   cached.then(show).catch(error => { output.textContent = error.message; button.hidden = false; });
+   cached.then(show).catch(error => { showError(error); button.hidden = false; });
   }
   button.addEventListener('click', async () => {
    button.disabled = true;
@@ -92,7 +164,7 @@ function render(selected) {
     button.hidden = true;
    } catch(error) {
     cache.delete(row.id);
-    output.textContent = error.message;
+    showError(error);
    } finally { button.disabled = false; }
   });
   details.append(label, button, output);
@@ -115,7 +187,9 @@ async function load() {
    const button = document.createElement('button');
    button.type = 'button';
    button.dataset.league = id;
-   button.textContent = name;
+   button.textContent = shortLeague(name);
+   button.title = name;
+   button.setAttribute('aria-label', name);
    button.addEventListener('click', () => render(id));
    leagues.append(button);
   }
