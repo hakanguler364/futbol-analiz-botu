@@ -880,12 +880,17 @@ def team_match_key(name):
     value = str(name or "").casefold().replace("ø", "o").replace("æ", "ae").replace("ß", "ss")
     value = unicodedata.normalize("NFKD", value)
     value = "".join(ch for ch in value if not unicodedata.combining(ch))
-    return re.sub(r"[^a-z0-9]", "", value)
+    key = re.sub(r"[^a-z0-9]", "", value)
+    # Explicit club aliases; never strip arbitrary geographic suffixes.
+    return {"vitoriaba": "vitoria", "ecvitoria": "vitoria",
+            "esporteclubevitoria": "vitoria", "vitoriabahia": "vitoria",
+            "santosfc": "santos"}.get(key, key)
 
 def sportsdb_team_alias(name):
     key = team_match_key(name)
     return {"bodoglimt": "Bodø/Glimt", "fkbodoglimt": "Bodø/Glimt",
-            "moldefk": "Molde", "molde": "Molde"}.get(key, name)
+            "moldefk": "Molde", "molde": "Molde",
+            "vitoria": "Vitoria", "santos": "Santos"}.get(key, name)
 
 # Shared provider cache and cooldown: avoid repeated requests that trigger HTTP 429.
 PROVIDER_CACHE = {}
