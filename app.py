@@ -696,23 +696,34 @@ def iddaa_analysis_match(day, mid):
     aliases = {"intermilan": "inter", "internazionale": "inter",
                "juventusturin": "juventus", "bayernmunich": "bayernmunchen"}
     def key(name):
-        normalized = team_match_key(re.sub(r"(?:FC|FK|SK|CF|AFC|AC|AS)", "", name or "", flags=re.I))
+        normalized = team_match_key(re.sub(r"\b(?:FC|FK|SK|CF|AFC|AC|AS)\b", "", name or "", flags=re.I))
         return aliases.get(normalized, normalized)
     expected = (key(fixture["home"]), key(fixture["away"]))
-    candidates, _ = matches(day)
-    verified = {}
-    for match in candidates:
-        names = [match[side + "Team"] for side in ("home", "away")]
-        if not all(wanted and wanted in {key(team.get(field)) for field in ("name", "shortName")}
-                   for wanted, team in zip(expected, names)):
-            continue
-        try:
-            actual = datetime.datetime.fromisoformat(match["utcDate"].replace("Z", "+00:00"))
-            if abs((kickoff - actual).total_seconds()) <= 1800:
-                verified[match["id"]] = match
-        except (KeyError, TypeError, ValueError):
-            continue
-    return next(iter(verified.values())) if len(verified) == 1 else None
+    league_codes = {
+        "Türkiye Süper Lig": "tur.1", "İngiltere Premier Lig": "eng.1",
+        "İspanya La Liga": "esp.1", "İtalya Serie A": "ita.1",
+        "İtalya Serie B": "ita.2", "Almanya Bundesliga": "ger.1",
+        "Fransa Ligue 1": "fra.1", "Brezilya Serie A": "bra.1",
+        "Macaristan NB I": "hun.1",
+    }
+    league = league_codes.get(fixture.get("league"))
+    for scope in (league, None) if league else (None,):
+        candidates, _ = matches(day, scope)
+        verified = {}
+        for match in candidates:
+            names = [match[side + "Team"] for side in ("home", "away")]
+            if not all(wanted and wanted in {key(team.get(field)) for field in ("name", "shortName")}
+                       for wanted, team in zip(expected, names)):
+                continue
+            try:
+                actual = datetime.datetime.fromisoformat(match["utcDate"].replace("Z", "+00:00"))
+                if abs((kickoff - actual).total_seconds()) <= 1800:
+                    verified[match["id"]] = match
+            except (KeyError, TypeError, ValueError):
+                continue
+        if verified:
+            return next(iter(verified.values())) if len(verified) == 1 else None
+    return None
 
 
 def egypt_season_fallback(name):
