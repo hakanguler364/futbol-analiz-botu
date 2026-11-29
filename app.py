@@ -515,6 +515,35 @@ def fetch_matches(date, league_filter, *, max_age):
                 "homeTeam": {"name": "Iğdır FK", "id": None},
                 "awayTeam": {"name": "Ümraniyespor", "id": None},
                 "source": "TFF doğrulanmış fikstür", "fixture_verified": True})
+    # Official Swiss Football League match centre, 29 November 2026.
+    # https://matchcenter-sfl.football.ch/default.aspx?a=mag&ln=11011&lng=1&ls=25694&oid=2&s=2027&sg=70075
+    if date == "2026-11-29" and league_filter in (None, "sui.1"):
+        swiss_fixtures = (
+            ("Luzern", "Lugano", "13:00"),
+            ("Sion", "Young Boys", "15:30"),
+            ("Thun", "St. Gallen", "15:30"),
+        )
+        def swiss_team_key(name):
+            name = re.sub(r"\b(?:FC|BSC|Berner Oberland)\b", "", name, flags=re.I)
+            return team_match_key(name)
+        existing_swiss_pairs = {
+            (swiss_team_key(m["homeTeam"]["name"]), swiss_team_key(m["awayTeam"]["name"]))
+            for m in items
+            if m.get("espn_league") == "sui.1"
+        }
+        for index, (home, away, utc_time) in enumerate(swiss_fixtures, 1):
+            if (swiss_team_key(home), swiss_team_key(away)) in existing_swiss_pairs:
+                continue
+            items.append({
+                "id": -(202611290500 + index),
+                "utcDate": f"{date}T{utc_time}:00Z",
+                "competition": {"name": "İsviçre Süper Ligi"},
+                "homeTeam": {"name": home, "id": None},
+                "awayTeam": {"name": away, "id": None},
+                "source": "Swiss Football League",
+                "espn_league": "sui.1",
+                "fixture_verified": True,
+            })
     # Filter women's football from all fixture sources.
     def in_requested_day(match):
         try:
