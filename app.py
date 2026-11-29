@@ -734,7 +734,7 @@ def iddaa_daily_bulletin(day):
         return rows
     for match in fixtures:
         scores = final_scores(match)
-        if not scores.get("full"):
+        if not scores.get("full") and match.get("espn_league") != "sui.1":
             continue
         home, away = match["homeTeam"], match["awayTeam"]
         kickoff = fixture_kickoff(match["utcDate"])
@@ -746,14 +746,14 @@ def iddaa_daily_bulletin(day):
             if abs((kickoff - fixture_kickoff(row["kickoff"])).total_seconds()) <= 1800
         }
         if compatible:
-            if len(compatible) == 1:
+            if len(compatible) == 1 and scores.get("full"):
                 next(iter(compatible.values())).update(score=scores["full"], half=scores.get("half"))
             continue
         league = match.get("competition", {}).get("name") or "Lig adı alınamadı"
         league = {"Turkish Super Lig": "Türkiye Süper Lig", "Turkish 1. Lig": "Türkiye 1. Lig"}.get(league, league)
         row = {"id": f"daily:{match['id']}", "leagueId": league_ids.get(team_match_key(league), league),
                "league": league, "home": home["name"], "away": away["name"],
-               "kickoff": kickoff.isoformat(), "score": scores["full"], "half": scores.get("half")}
+               "kickoff": kickoff.isoformat(), "score": scores.get("full"), "half": scores.get("half")}
         rows.append(row)
         active.setdefault(iddaa_fixture_key(row["home"], row["away"]), []).append(row)
     return sorted(rows, key=lambda row: fixture_kickoff(row["kickoff"]))
