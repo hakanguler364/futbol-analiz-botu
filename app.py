@@ -736,6 +736,7 @@ def iddaa_team_key(name):
                "juventusturin": "juventus", "bayernmunich": "bayernmunchen",
                "wsgswarovskitirol": "wsgtirol", "tottenhamhotspur": "tottenham",
                "bscyoungboys": "youngboys", "youngboysbern": "youngboys",
+               "azalkmaar": "az", "peczwolle": "zwolle",
                "thunberneroberland": "thun", "stgallen1879": "stgallen"}
     normalized = team_match_key(re.sub(r"\b(?:FC|FK|SK|CF|AFC|AC|AS)\b", "", name or "", flags=re.I))
     return aliases.get(normalized, normalized)
@@ -775,8 +776,6 @@ def iddaa_daily_bulletin(day):
         return rows
     for match in fixtures:
         scores = final_scores(match)
-        if not scores.get("full") and match.get("espn_league") != "sui.1":
-            continue
         home, away = match["homeTeam"], match["awayTeam"]
         kickoff = fixture_kickoff(match["utcDate"])
         compatible = {
