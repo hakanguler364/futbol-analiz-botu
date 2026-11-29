@@ -657,6 +657,7 @@ EGYPT_SEASON_20261115 = {
 }
 IDDAA_BASE = "https://sportsbookv2.iddaa.com/sportsbook/"
 IDDAA_CACHE = {}
+IDDAA_BULLETIN_ROWS = {}
 IDDAA_LOCK = Lock()
 
 
@@ -710,6 +711,14 @@ def iddaa_daily_bulletin(day):
         bulletin_error = exc
         rows = []
         print(f"IDDAA_BULLETIN_ERROR {type(exc).__name__}", flush=True)
+    if rows:
+        with IDDAA_LOCK:
+            # Keep rows already shown to clients while the active feed rotates.
+            IDDAA_BULLETIN_ROWS.setdefault(day, {}).update(
+                (row['id'], row.copy()) for row in rows
+            )
+            for expired in sorted(IDDAA_BULLETIN_ROWS)[:-7]:
+                del IDDAA_BULLETIN_ROWS[expired]
     active = {}
     league_ids = {}
     for row in rows:
@@ -750,7 +759,10 @@ def iddaa_daily_bulletin(day):
 
 
 def iddaa_analysis_match(day, mid):
-    fixture = next((row for row in iddaa_fixtures(day) if row["id"] == mid), None)
+    with IDDAA_LOCK:
+        fixture = IDDAA_BULLETIN_ROWS.get(day, {}).get(mid)
+    if fixture is None:
+        fixture = next((row for row in iddaa_fixtures(day) if row["id"] == mid), None)
     if fixture is None:
         return None
     kickoff = datetime.datetime.fromisoformat(fixture["kickoff"])
