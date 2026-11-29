@@ -732,7 +732,8 @@ def iddaa_fixtures(day):
 
 
 def iddaa_team_key(name):
-    aliases = {"intermilan": "inter", "internazionale": "inter",
+    aliases = {"unionstgilloise": "unionsaintgilloise",
+               "intermilan": "inter", "internazionale": "inter",
                "juventusturin": "juventus", "bayernmunich": "bayernmunchen",
                "wsgswarovskitirol": "wsgtirol", "tottenhamhotspur": "tottenham",
                "bscyoungboys": "youngboys", "youngboysbern": "youngboys",
