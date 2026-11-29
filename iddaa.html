@@ -44,17 +44,33 @@ const leagues = document.getElementById('leagues');
 const fixtures = document.getElementById('fixtures');
 const timeFormat = new Intl.DateTimeFormat('tr-TR',{timeZone:'Europe/Istanbul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const dateFormat = new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Istanbul',year:'numeric',month:'2-digit',day:'2-digit'});
-function shortLeague(name) {
- const known = {
-  'Türkiye Süper Lig': 'Süper Lig', 'Türkiye 1. Lig': 'TR 1. Lig',
-  'Türkiye 2. Lig': 'TR 2. Lig', 'İngiltere Premier Lig': 'Premier',
-  'İspanya La Liga': 'La Liga', 'İtalya Serie A': 'Serie A',
-  'İtalya Serie B': 'Serie B', 'Almanya Bundesliga': 'Bundesliga',
-  'Fransa Ligue 1': 'Ligue 1', 'UEFA Şampiyonlar Ligi': 'UEFA ŞL'
+function turkishLeagueName(name) {
+ const names = {
+  'Swiss Super League': 'İsviçre Süper Ligi',
+  'Turkish Super Lig': 'Türkiye Süper Lig',
+  'French Ligue 1': 'Fransa Ligue 1',
+  'Italian Serie A': 'İtalya Serie A',
+  'Italian Serie B': 'İtalya Serie B',
+  'English Premier League': 'İngiltere Premier Lig',
+  'English League Championship': 'İngiltere Championship',
+  'German Bundesliga': 'Almanya Bundesliga',
+  'German 2. Bundesliga': 'Almanya 2. Bundesliga',
+  'Spanish LALIGA': 'İspanya La Liga',
+  'Spanish LALIGA 2': 'İspanya 2. Lig',
+  'Dutch Eredivisie': 'Hollanda Eredivisie',
+  'Dutch Keuken Kampioen Divisie': 'Hollanda 2. Lig',
+  'Belgian Pro League': 'Belçika Pro Lig',
+  'Austrian Bundesliga': 'Avusturya Bundesliga',
+  'Danish Superliga': 'Danimarka Süper Ligi',
+  'Swedish Allsvenskan': 'İsveç Allsvenskan',
+  'Norwegian Eliteserien': 'Norveç Eliteserien',
+  'Greek Super League': 'Yunanistan Süper Ligi',
+  'Portuguese Primeira Liga': 'Portekiz 1. Lig',
+  'Russian Premier League': 'Rusya Premier Lig',
+  'Scottish Premiership': 'İskoçya Premiership',
+  'Coupe de France': 'Fransa Kupası'
  };
- if (Object.hasOwn(known, name)) return known[name];
- if (name.length <= 12) return name;
- return name.split(/\s+/).map(word => /^\d/.test(word) ? word : word[0]).join('');
+ return Object.hasOwn(names, name) ? names[name] : name;
 }
 let request = 0;
 let rows = [];
@@ -207,13 +223,13 @@ async function load() {
   const data = await get('/api/iddaa?date=' + encodeURIComponent(day.value));
   if(current !== request) return;
   rows = data.matches;
-  const names = new Map(rows.map(row => [String(row.leagueId),row.league]));
+  const names = new Map(rows.map(row => [String(row.leagueId),turkishLeagueName(row.league)]));
   const options = [['','Tümü'], ...Array.from(names).sort((a,b)=>a[1].localeCompare(b[1],'tr'))];
   for(const [id,name] of options) {
    const button = document.createElement('button');
    button.type = 'button';
    button.dataset.league = id;
-   button.textContent = shortLeague(name);
+   button.textContent = name;
    button.title = name;
    button.setAttribute('aria-label', name);
    button.addEventListener('click', () => render(id));
