@@ -2350,8 +2350,8 @@ class Handler(AccessHandler, http.server.BaseHTTPRequestHandler):
         path = parsed.path
         if self.membership_gate(path, "GET"):
             return
-        if path in ("/", "/iddaa"):
-            self.access_page("iddaa.html" if path == "/iddaa" else "index.html")
+        if path in ("/", "/iddaa", "/sonuclar"):
+            self.access_page("index.html" if path == "/sonuclar" else "iddaa.html")
             return
         try:
             if path == "/api/status":

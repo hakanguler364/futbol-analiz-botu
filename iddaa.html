@@ -13,7 +13,12 @@
 .bulletin a, main > a { color:#5eead4 }
 </style></head>
 <body><main>
-<a href="/">← Analiz Merkezi</a>
+<nav id="accountNav" hidden aria-label="Hesap">
+<a href="/sonuclar">Sonuçlar</a>
+<a href="/admin" hidden>Üyeleri Yönet</a>
+<button type="button" id="signOut">Çıkış yap</button>
+<span id="accountMessage" role="status"></span>
+</nav>
 <h1>İddaa Bülteni</h1>
 <label>Maç tarihi <input type="date" id="day"></label>
 <p id="status" role="status"></p>
@@ -34,8 +39,9 @@ const dateFormat = new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Istanbul',y
 let request = 0;
 let rows = [];
 let results = new Map();
-async function get(url) {
- const response = await fetch(url);
+async function get(url, options) {
+ const response = await fetch(url, options);
+ if(response.status === 401) { location.reload(); throw new Error("Oturum sona erdi."); }
  const data = await response.json();
  if(!response.ok) throw new Error(data.error || 'İstek tamamlanamadı.');
  return data;
@@ -117,6 +123,12 @@ async function load() {
   if(current === request) status.textContent = error.message;
  }
 }
+document.getElementById('signOut').addEventListener('click', async () => {
+ try {
+  await get('/auth/logout', {method:'POST', headers:{'X-Futbol-Request':'1'}});
+  location.replace('/');
+ } catch(error) { document.getElementById('accountMessage').textContent = error.message; }
+});
 day.value = dateFormat.format(new Date());
 day.addEventListener('change', load);
 load();
