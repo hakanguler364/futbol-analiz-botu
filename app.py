@@ -799,7 +799,7 @@ def iddaa_daily_bulletin(day):
     return sorted(rows, key=lambda row: fixture_kickoff(row["kickoff"]))
 
 
-def iddaa_analysis_match(day, mid):
+def iddaa_analysis_match(day, mid, *, allow_bulletin_history=False):
     with IDDAA_LOCK:
         fixture = IDDAA_BULLETIN_ROWS.get(day, {}).get(mid)
     if fixture is None:
@@ -835,6 +835,17 @@ def iddaa_analysis_match(day, mid):
                 continue
         if verified:
             return next(iter(verified.values())) if len(verified) == 1 else None
+    if allow_bulletin_history and league and all(expected) and expected[0] != expected[1]:
+        return {
+            "id": f"iddaa:{day}:{mid}",
+            "utcDate": fixture["kickoff"],
+            "competition": {"name": fixture["league"]},
+            "homeTeam": {"name": fixture["home"], "id": None},
+            "awayTeam": {"name": fixture["away"], "id": None},
+            "source": "İddaa",
+            "espn_league": league,
+            "bulletin_history_only": True,
+        }
     return None
 
 
@@ -2570,7 +2581,7 @@ class Handler(AccessHandler, http.server.BaseHTTPRequestHandler):
                         fixtures, _ = matches(day)
                         match = next((row for row in fixtures if row["id"] == mid), None)
                     else:
-                        match = iddaa_analysis_match(day, mid)
+                        match = iddaa_analysis_match(day, mid, allow_bulletin_history=True)
                     if not match:
                         self.send({"error": "Maç analiz kaynaklarıyla güvenli biçimde eşleştirilemedi.",
                                    "match_unverified": True}, 404)
@@ -2590,7 +2601,7 @@ class Handler(AccessHandler, http.server.BaseHTTPRequestHandler):
                 output = dict(analyze(match))
                 output["data_complete"] = complete_match_data(output)
                 CACHE[mid] = output
-                if self.membership_path:
+                if self.membership_path and not match.get("bulletin_history_only"):
                     try:
                         record_data_audit(self.membership_path, match, output["data_complete"])
                     except Exception as exc:
@@ -2599,7 +2610,8 @@ class Handler(AccessHandler, http.server.BaseHTTPRequestHandler):
                         archive_system_prediction(self.membership_path, match, output)
                     except Exception:
                         print("SYSTEM_PREDICTION_ARCHIVE_ERROR", flush=True)
-                if self.membership_path and "system" in self.current_panels:
+                if (self.membership_path and "system" in self.current_panels
+                        and not match.get("bulletin_history_only")):
                     try:
                         archive_recommendations(self.membership_path, match, output)
                     except Exception:
