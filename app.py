@@ -129,7 +129,7 @@ def team_standings(match):
         return {"home": None, "away": None, "source": "Veri bulunamadı"}
     now = time.time()
     cached = STANDINGS_CACHE.get(league)
-    if not cached or now - cached[0] > 3600:
+    if not cached or now - cached[0] > (3600 if cached[1] else 60):
         url = "https://site.api.espn.com/apis/v2/sports/soccer/" + urllib.parse.quote(league, safe="") + "/standings"
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"})
         try:
@@ -137,31 +137,44 @@ def team_standings(match):
                 data = json.load(response)
             STANDINGS_CACHE[league] = (now, data)
         except (OSError, ValueError, TypeError):
-            return {"home": None, "away": None, "source": "Veri bulunamadı"}
+            data = {}
+            STANDINGS_CACHE[league] = (now, data)
     else:
         data = cached[1]
+    if not isinstance(data, dict) or not data:
+        return {"home": None, "away": None, "source": "Veri bulunamadı"}
     entries = []
     def collect(group):
         entries.extend((group.get("standings") or {}).get("entries") or [])
         for child in group.get("children") or []:
             collect(child)
-    collect(data)
+    collect(data.get("data") or data)
     def position(side):
-        team_id = str(match.get(side + "_espn_id") or "")
-        if not team_id:
-            return None
-        for entry in entries:
-            if str((entry.get("team") or {}).get("id")) != team_id:
-                continue
-            for stat in entry.get("stats") or []:
-                if stat.get("name") in ("rank", "rankTotal", "playoffSeed") and stat.get("value") is not None:
-                    try:
-                        n = int(float(stat["value"]))
-                        return n if n > 0 else None
-                    except (ValueError, TypeError):
-                        pass
-            return None
-        return None
+        team_id = match.get(side + "_espn_id")
+        if team_id:
+            matched = [entry for entry in entries
+                       if str((entry.get("team") or {}).get("id")) == str(team_id)]
+        else:
+            team = match.get(side + "Team") or {}
+            names = {iddaa_team_key(team.get(field)) for field in ("name", "shortName")} - {""}
+            matched = [entry for entry in entries if names.intersection(
+                iddaa_team_key((entry.get("team") or {}).get(field))
+                for field in ("displayName", "shortDisplayName", "name"))]
+
+        ranks = set()
+        for entry in matched:
+            for field in ("rank", "rankTotal", "playoffSeed"):
+                stat = next((stat for stat in entry.get("stats") or ()
+                             if stat.get("name") == field), {})
+                try:
+                    value = float(stat.get("value"))
+                except (ValueError, TypeError):
+                    continue
+                if value.is_integer() and value > 0:
+                    ranks.add(int(value))
+                    break
+        team_ids = {(entry.get("team") or {}).get("id") for entry in matched}
+        return next(iter(ranks)) if len(team_ids) == 1 and len(ranks) == 1 else None
     return {"home": position("home"), "away": position("away"), "source": "ESPN"}
 
 def valid_date(value):
@@ -2646,6 +2659,7 @@ class Handler(AccessHandler, http.server.BaseHTTPRequestHandler):
                         return
                 output = dict(analyze(match))
                 output["data_complete"] = complete_match_data(output)
+                output["standings"] = team_standings(match)
                 CACHE[mid] = output
                 if self.membership_path and not match.get("bulletin_history_only"):
                     try:

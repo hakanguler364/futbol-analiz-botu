@@ -142,6 +142,9 @@ function render(selected) {
   const cache = results;
   const date = day.value;
   function show(view) {
+   const rankedName = (name, rank) => Number.isInteger(rank) && rank > 0 ? rank + '. ' + name : name;
+   teams.textContent = rankedName(row.home, view.standings?.home) + ' – ' +
+    rankedName(row.away, view.standings?.away);
    output.innerHTML = view.html || '';
    if (view.coverage?.length) {
     const title = document.createElement('strong');

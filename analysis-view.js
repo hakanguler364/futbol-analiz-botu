@@ -91,7 +91,11 @@ const fullLambda=fullDataReady(a,fullCounts[0])&&fullDataReady(b,fullCounts[1])?
 const avg=(s,field)=>valid(s)?(s[field]/s.count):null;
 const fmtAvg=v=>v===null?'':v.toFixed(2).replace('.',',');
 const goalValueColor=v=>v===null?'':v>1?'score-green':v<1?'score-red':'';
-const rankedTeam=(team,side)=>'<span data-league-rank="'+side+'"></span>'+esc(team);
+const rankedTeam=(team,side)=>{
+ const rank=r.standings?.[side];
+ const label=Number.isInteger(rank)&&rank>0?rank+'. ':'';
+ return '<span data-league-rank="'+side+'">'+label+'</span>'+esc(team);
+};
 const goalTableHeader='<table class="compact-table"><tr><th>Takım</th><th>Oynanan maç</th><th>Attı</th><th>Yedi</th><th>Ort. Attı</th><th>Ort. Yedi</th></tr>';
 const halfTeams=[[r.home,'home','İç saha',homeHalf],[r.away,'away','Dış saha',awayHalf]];
 const halfRows=halfTeams.map(([team,side,venue,games])=>{
@@ -385,6 +389,7 @@ return {
   full25:{value:fullOverIndicator,status:overIndicatorStatus(fullOverIndicator,3.5),h2hBonus:fullOverBonus}
  }}:{}),
  coverage,
+ standings:r.standings,
  missingData:showMissingDataRibbon,
  hasAnalysisData,
  ...(all?{counts}:{})
