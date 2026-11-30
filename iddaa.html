@@ -139,8 +139,7 @@ loadPending.addEventListener('click', async () => {
  bulkRunning = true;
  const date = day.value;
  const cache = results;
- const pending = rows.filter(row => !Object.hasOwn(summaries, row.id))
-  .sort((left, right) => Date.parse(left.kickoff) - Date.parse(right.kickoff));
+ const pending = rows.filter(row => !Object.hasOwn(summaries, row.id));
  const batchSize = 5;
  let failures = 0;
  let stopped = false;
