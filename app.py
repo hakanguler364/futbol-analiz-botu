@@ -193,6 +193,15 @@ def kickoff_day(value):
 ESPN_LEAGUES = ["eng.1","eng.2","eng.3","eng.4","eng.fa","eng.league_cup","esp.1","esp.2","esp.copa_del_rey","ger.1","ger.2","ger.3","ger.dfb_pokal","ita.1","ita.2","ita.coppa_italia","fra.1","fra.2","fra.coupe_de_france","tur.1","tur.2","tur.cup","ned.1","ned.2","ned.cup","por.1","por.2","por.taca.portugal","bel.1","bel.2","sco.1","sco.2","sco.3","sco.4","sco.fa","irl.1","nir.1","wal.1","aut.1","sui.1","den.1","nor.1","swe.1","fin.1","pol.1","cze.1","gre.1","rou.1","rus.1","ukr.1","cro.1","srb.1","hun.1","usa.1","usa.open","mex.1","mex.2","bra.1","bra.2","bra.copa","arg.1","arg.2","col.1","chi.1","uru.1","par.1","per.1","ecu.1","ven.1","bol.1","crc.1","hon.1","gua.1","slv.1","ksa.1","uae.1","qat.1","ind.1","jpn.1","jpn.2","kor.1","chn.1","aus.1","aus.2","idn.1","tha.1","mys.1","sgp.1","uefa.champions","uefa.europa","uefa.europa.conf","uefa.nations","uefa.euro","uefa.euro.qualifying","fifa.world","fifa.worldq.uefa","fifa.worldq.conmebol","fifa.worldq.concacaf","fifa.worldq.afc","fifa.worldq.caf","fifa.friendly","concacaf.champions","conmebol.libertadores","conmebol.sudamericana","afc.champions","caf.champions","fifa.club.world_cup"]
 
 SOCCERWAY_LEAGUES = {'pol.2': ('Polonya 1. Liga', ['poland/division-1']), 'pol.3': ('Polonya 2. Liga', ['poland/division-2']), 'cze.2': ('Çekya 2. Ligi', ['czech-republic/chnl']), 'ita.3': ('İtalya Serie C', ['italy/serie-c-group-a', 'italy/serie-c-group-b', 'italy/serie-c-group-c'])}
+# These leagues provide team history independently of the daily fixture feed.
+SOCCERWAY_HISTORY_GROUPS = {
+    "ukr.1": ["ukraine/premier-league"],
+    "alg.1": ["algeria/ligue-1"],
+    "rus.2": ["russia/fnl"],
+    "bul.1": ["bulgaria/efbet-league"],
+    "kuw.1": ["kuwait/premier-league"],
+}
+
 SOCCERWAY_LEAGUES.update({
     "tur.2": ("Türkiye 1. Lig", ["turkey/1-lig"]),
     "sui.1": ("İsviçre Süper Ligi", ["switzerland/super-league"]),
@@ -262,7 +271,9 @@ def summarize_team_games(rows, side):
 
 
 def soccerway_events(league, *, max_age=300):
-    _, groups = SOCCERWAY_LEAGUES[league]
+    groups = SOCCERWAY_HISTORY_GROUPS.get(league)
+    if groups is None:
+        _, groups = SOCCERWAY_LEAGUES[league]
     key = ("soccerway", league)
     cached = CACHE.get(key)
     if cached and time.time() - cached["time"] < max_age:
@@ -739,7 +750,12 @@ def iddaa_team_key(name):
                "wsgswarovskitirol": "wsgtirol", "tottenhamhotspur": "tottenham",
                "bscyoungboys": "youngboys", "youngboysbern": "youngboys",
                "azalkmaar": "az", "peczwolle": "zwolle",
-               "thunberneroberland": "thun", "stgallen1879": "stgallen"}
+               "thunberneroberland": "thun", "stgallen1879": "stgallen",
+               "kudrivkairpin": "kudrivka", "bukovinachernovtsy": "bukovyna",
+               "jselbiar": "elbiar", "usbiskra": "biskra",
+               "mbrouissat": "rouisset", "usmkhenchela": "khenchela",
+               "shinnikyar": "shinnikyaroslavl", "sfcopava": "opava",
+               "alsalibikhaet": "alsulaibikhat", "alqadsia": "alqadisiya"}
     normalized = team_match_key(re.sub(r"\b(?:FC|FK|SK|CF|AFC|AC|AS)\b", "", name or "", flags=re.I))
     return aliases.get(normalized, normalized)
 
@@ -831,10 +847,14 @@ def iddaa_analysis_match(day, mid, *, allow_bulletin_history=False):
         "Hollanda Eredivisie": "ned.1", "Hollanda 2. Lig": "ned.2",
         "Hollanda Eerste Divisie": "ned.2",
         "Macaristan NB I": "hun.1",
-        "Romanya 1. Lig": "rou.1",
+        "Romanya 1. Lig": "rou.1", "Ukrayna Premier Lig": "ukr.1",
+        "Cezayir 1. Lig": "alg.1", "Algeria Ligue Professionnelle": "alg.1",
+        "Rusya Futbol Ulusal Ligi": "rus.2", "Bulgaria First Division": "bul.1",
+        "Kuveyt Premier Ligi": "kuw.1", "Czech Republic Second Division": "cze.2",
     }
-    league = league_codes.get(fixture.get("league"))
-    for scope in (league, None) if league else (None,):
+    league = league_codes.get((fixture.get("league") or "").strip())
+    scopes = (league, None) if league in ESPN_LEAGUES else (None,)
+    for scope in scopes:
         candidates, _ = matches(day, scope)
         verified = {}
         for match in candidates:
@@ -1973,7 +1993,8 @@ def analyze_uncached(match):
                 side = "home" if key == "home_last5" else "away"
                 value = soccerway_recent(match, side) if (
                     match.get("source") == "Soccerway" or (
-                        match.get("espn_league") in SOCCERWAY_LEAGUES and not team.get("id")
+                        match.get("espn_league") in (SOCCERWAY_LEAGUES.keys() | SOCCERWAY_HISTORY_GROUPS.keys())
+                        and not team.get("id")
                     )
                 ) else None
                 if not value or not value.get("games"):
