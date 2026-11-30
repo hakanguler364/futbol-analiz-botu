@@ -313,6 +313,11 @@ def soccerway_recent(match, side):
     team = match[side + "Team"]
     team_id = team.get("soccerway_id")
     normalized_name = iddaa_team_key(team.get("name"))
+    if not team_id and league == "ukr.1" and normalized_name in {
+        "metalist1925", "metalist1925kharkiv",
+    }:
+        # Metalist 1925 was renamed FC Kharkiv in June 2026.
+        team_id = "W0X2VHyL"
     if not team_id and not normalized_name:
         return None
     cutoff = datetime.datetime.fromisoformat(match["utcDate"])
