@@ -139,19 +139,37 @@ loadPending.addEventListener('click', async () => {
  bulkRunning = true;
  const date = day.value;
  const cache = results;
- const pending = rows.filter(row => !Object.hasOwn(summaries, row.id));
- drawHighScores('Yükleniyor');
+ const pending = rows.filter(row => !Object.hasOwn(summaries, row.id))
+  .sort((left, right) => Date.parse(left.kickoff) - Date.parse(right.kickoff));
+ const batchSize = 5;
  let failures = 0;
+ let stopped = false;
  try {
-  for (let offset = 0; offset < pending.length && cache === results; offset += 2) {
-   const batch = pending.slice(offset, offset + 2);
-   const responses = await Promise.allSettled(batch.map(row => requestAnalysis(row, date, cache)));
-   failures += responses.filter(response => response.status === 'rejected').length;
-   if (responses.some(response => response.status === 'rejected' && response.reason.rateLimited)) break;
+  for (let offset = 0; offset < pending.length && cache === results && !stopped; offset += batchSize) {
+   const batch = pending.slice(offset, offset + batchSize);
+   for (const row of batch) {
+    if (cache !== results) break;
+    drawHighScores('Yükleniyor · ' + timeFormat.format(new Date(row.kickoff)) + ' · ' + row.home + ' – ' + row.away);
+    try {
+     const view = await requestAnalysis(row, date, cache);
+     if (!view.hasAnalysisData) cache.delete(row.id);
+    } catch (error) {
+     failures += 1;
+     if (!error.httpStatus || error.httpStatus === 429 || error.httpStatus >= 500) {
+      stopped = true;
+      break;
+     }
+    }
+   }
+   if (!stopped && cache === results && offset + batchSize < pending.length) {
+    await new Promise(resolve => setTimeout(resolve, 1000));
+   }
   }
  } finally {
   bulkRunning = false;
-  drawHighScores(cache === results && failures ? failures + ' istek tamamlanamadı' : '');
+  const message = stopped ? 'Bağlantı veya sunucu hatası · Yükleme duraklatıldı' :
+   failures ? failures + ' istek tamamlanamadı' : '';
+  drawHighScores(cache === results ? message : '');
  }
 });
 async function get(url, options) {
@@ -161,7 +179,7 @@ async function get(url, options) {
  if (!response.ok) {
   const error = new Error(data.error || 'İstek tamamlanamadı.');
   error.matchUnverified = data.match_unverified === true;
-  error.rateLimited = response.status === 429;
+  error.httpStatus = response.status;
   throw error;
  }
  return data;
