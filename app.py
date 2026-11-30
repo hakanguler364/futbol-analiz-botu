@@ -1828,6 +1828,7 @@ def world_h2h_rows(league, home, away):
     country = WORLD_RESULTS_COUNTRIES.get((league or "").split(".", 1)[0])
     if not country:
         return ()
+    import sqlite3
     import tempfile
     from functools import lru_cache
 
@@ -1835,7 +1836,7 @@ def world_h2h_rows(league, home, away):
     with MATCH_FETCH_LOCKS.setdefault(key, Lock()):
         cached = CACHE.get(key)
         if not cached or (not cached["result"] and time.time() - cached["time"] >= 600):
-            groups = {}
+            directory = None
             countries = set(WORLD_RESULTS_COUNTRIES.values())
             normalize = lru_cache(maxsize=8192)(archive_h2h_key)
             url = "https://raw.githubusercontent.com/schochastics/football-data/master/data/results/games.parquet"
@@ -1843,7 +1844,10 @@ def world_h2h_rows(league, home, away):
             try:
                 from pyarrow.parquet import ParquetFile
 
-                with tempfile.TemporaryFile() as archive, urllib.request.urlopen(url, timeout=12) as response:
+                directory = tempfile.TemporaryDirectory(prefix="football-history-")
+                database = directory.name + "/results.sqlite"
+                with (tempfile.TemporaryFile() as archive, urllib.request.urlopen(url, timeout=12) as response,
+                      closing(sqlite3.connect(database)) as db, db):
                     total = 0
                     while chunk := response.read(262144):
                         total += len(chunk)
@@ -1851,24 +1855,40 @@ def world_h2h_rows(league, home, away):
                             raise ValueError("Oversized world results archive")
                         archive.write(chunk)
                     archive.seek(0)
-                    for batch in ParquetFile(archive).iter_batches(batch_size=16384, columns=columns):
+                    db.execute("""CREATE TABLE results (
+                        country TEXT, first_team TEXT, second_team TEXT, day TEXT,
+                        home TEXT, away TEXT, home_goals INTEGER, away_goals INTEGER
+                    )""")
+                    for batch in ParquetFile(archive).iter_batches(batch_size=4096, columns=columns):
+                        rows = []
                         for hn, an, day, hg, ag, status, hc, ac in zip(*(col.to_pylist() for col in batch.columns)):
                             if (hc != ac or hc not in countries or day.year < 1990 or status != "F"
                                     or hg is None or ag is None or min(hg, ag) < 0 or not hn or not an):
                                 continue
                             hn, an = normalize(hn), normalize(an)
-                            if hn == an:
-                                continue
-                            pair = (hc, *sorted((hn, an)))
-                            groups.setdefault(pair, []).append((day, hn, an, hg, ag))
-            except (ImportError, OSError, ValueError, TypeError) as exc:
+                            if hn != an:
+                                rows.append((hc, *sorted((hn, an)), day.isoformat(), hn, an, hg, ag))
+                        db.executemany("INSERT INTO results VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows)
+                    db.execute("CREATE INDEX results_pair ON results (country, first_team, second_team)")
+            except (ImportError, OSError, ValueError, TypeError, sqlite3.Error) as exc:
                 print(f"WORLD_RESULTS_ARCHIVE_ERROR {type(exc).__name__}", flush=True)
-                groups = {}
-            cached = CACHE[key] = {"time": time.time(), "result": groups}
+                if directory is not None:
+                    directory.cleanup()
+                directory = None
+            cached = CACHE[key] = {"time": time.time(), "result": directory}
 
+    directory = cached["result"]
+    if directory is None:
+        return ()
+    with closing(sqlite3.connect(directory.name + "/results.sqlite")) as db:
+        rows = db.execute(
+            """SELECT day, home, away, home_goals, away_goals FROM results
+               WHERE country = ? AND first_team = ? AND second_team = ?""",
+            (country, *sorted((home, away))),
+        ).fetchall()
     records = {}
-    for day, hn, an, hg, ag in cached["result"].get((country, *sorted((home, away))), ()):
-        records.setdefault(day, set()).add((hn, an, hg, ag))
+    for day, hn, an, hg, ag in rows:
+        records.setdefault(datetime.date.fromisoformat(day), set()).add((hn, an, hg, ag))
     return [{"date": day.isoformat(), "home": hn, "away": an, "ft_home": hg, "ft_away": ag,
              "ht_home": None, "ht_away": None}
             for day, pairs in records.items() if len(pairs) == 1 for hn, an, hg, ag in pairs]
