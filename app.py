@@ -847,6 +847,17 @@ def iddaa_daily_bulletin(day):
     return sorted(rows, key=lambda row: fixture_kickoff(row["kickoff"]))
 
 
+def iddaa_close_team_name(expected, candidate):
+    from difflib import SequenceMatcher
+
+    if min(len(expected), len(candidate)) < 8:
+        return False
+    # Keep numeric identifiers distinct, including youth and reserve teams.
+    if re.findall(r"\d+", expected) != re.findall(r"\d+", candidate):
+        return False
+    return SequenceMatcher(None, expected, candidate, autojunk=False).ratio() >= 0.92
+
+
 def iddaa_analysis_match(day, mid, *, allow_bulletin_history=False):
     with IDDAA_LOCK:
         fixture = IDDAA_BULLETIN_ROWS.get(day, {}).get(mid)
@@ -872,22 +883,33 @@ def iddaa_analysis_match(day, mid, *, allow_bulletin_history=False):
     }
     league = league_codes.get((fixture.get("league") or "").strip())
     scopes = (league, None) if league in ESPN_LEAGUES else (None,)
+    close_matches = {}
     for scope in scopes:
         candidates, _ = matches(day, scope)
         verified = {}
         for match in candidates:
-            names = [match[side + "Team"] for side in ("home", "away")]
-            if not all(wanted and wanted in {iddaa_team_key(team.get(field)) for field in ("name", "shortName")}
-                       for wanted, team in zip(expected, names)):
-                continue
             try:
                 actual = fixture_kickoff(match["utcDate"])
-                if abs((kickoff - actual).total_seconds()) <= 1800:
-                    verified[match["id"]] = match
             except (KeyError, TypeError, ValueError):
                 continue
+            difference = abs((kickoff - actual).total_seconds())
+            if difference > 1800:
+                continue
+            names = [
+                {iddaa_team_key(match[side + "Team"].get(field)) for field in ("name", "shortName")}
+                for side in ("home", "away")
+            ]
+            exact = [bool(wanted) and wanted in variants for wanted, variants in zip(expected, names)]
+            if all(exact):
+                verified[match["id"]] = match
+            elif league and match.get("espn_league") == league and difference <= 300 and sum(exact) == 1:
+                side = exact.index(False)
+                if any(iddaa_close_team_name(expected[side], variant) for variant in names[side]):
+                    close_matches[match["id"]] = match
         if verified:
             return next(iter(verified.values())) if len(verified) == 1 else None
+    if len(close_matches) == 1:
+        return next(iter(close_matches.values()))
     if allow_bulletin_history and league and all(expected) and expected[0] != expected[1]:
         return {
             "id": f"iddaa:{day}:{mid}",
