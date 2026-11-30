@@ -89,6 +89,10 @@ const labels = {ms1:'MS1',ms0:'MS0',ms2:'MS2',half05:'İlk yarı 0,5 Üst',full2
 let summaries = {};
 let bulkRunning = false;
 
+// The analysis providers do not cover these bulletin competitions.
+const unsupportedAnalysisLeagues = new Set(['33472', '33807', '78382', '33492']);
+const supportsBatchAnalysis = row => !unsupportedAnalysisLeagues.has(String(row.leagueId));
+
 function clearSummaries() {
  try {
   for (const key of Object.keys(sessionStorage)) {
@@ -99,10 +103,11 @@ function clearSummaries() {
 
 function drawHighScores(message = '') {
  const ready = rows.filter(row => Object.hasOwn(summaries, row.id));
- const pending = rows.length - ready.length;
+ const pending = rows.filter(row => supportsBatchAnalysis(row) && !Object.hasOwn(summaries, row.id)).length;
+ const skipped = rows.length - ready.length - pending;
  const picks = ready.flatMap(row => summaries[row.id].map(({market, score}) => ({row, market, score})));
  highStatus.textContent = ready.length + ' analiz yüklendi · ' + pending + ' bekliyor · ' +
-  picks.length + ' uygun tahmin' + (message ? ' · ' + message : '');
+  picks.length + ' uygun tahmin' + (skipped ? ' · ' + skipped + ' otomatik analiz dışında' : '') + (message ? ' · ' + message : '');
  loadPending.disabled = bulkRunning || !pending;
  highScores.replaceChildren();
  for (const {row, market, score} of picks) {
@@ -139,7 +144,7 @@ loadPending.addEventListener('click', async () => {
  bulkRunning = true;
  const date = day.value;
  const cache = results;
- const pending = rows.filter(row => !Object.hasOwn(summaries, row.id));
+ const pending = rows.filter(row => supportsBatchAnalysis(row) && !Object.hasOwn(summaries, row.id));
  const batchSize = 5;
  let failures = 0;
  let stopped = false;
