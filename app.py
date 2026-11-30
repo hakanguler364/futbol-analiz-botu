@@ -769,6 +769,8 @@ def iddaa_team_key(name):
                "bscyoungboys": "youngboys", "youngboysbern": "youngboys",
                "azalkmaar": "az", "peczwolle": "zwolle",
                "thunberneroberland": "thun", "stgallen1879": "stgallen",
+               "celtavigob": "celtafortuna", "celtadevigob": "celtafortuna",
+               "rcceltafortuna": "celtafortuna", "rcceltab": "celtafortuna",
                "kudrivkairpin": "kudrivka", "bukovinachernovtsy": "bukovyna",
                "jselbiar": "elbiar", "usbiskra": "biskra",
                "mbrouissat": "rouisset", "usmkhenchela": "khenchela",
@@ -1769,7 +1771,9 @@ def archive_h2h_key(name):
     # Some federation files append the legal club suffix to the display name.
     name = re.sub(r"\s+(?:F\.?C\.?|A\.?F\.?C\.?|S\.?K\.?)$", "", str(name or ""), flags=re.I)
     key = team_match_key(name)
-    return {"realmadridcf": "realmadrid", "fcbarcelona": "barcelona",
+    return {"celtavigob": "celtafortuna", "celtadevigob": "celtafortuna",
+            "rcceltab": "celtafortuna", "rcceltafortuna": "celtafortuna",
+            "realmadridcf": "realmadrid", "fcbarcelona": "barcelona",
             "bayernmuenchen": "bayernmunchen", "bayernmunich": "bayernmunchen"}.get(key, key)
 
 
@@ -1870,6 +1874,21 @@ def world_h2h_rows(league, home, away):
             for day, pairs in records.items() if len(pairs) == 1 for hn, an, hg, ag in pairs]
 
 
+# Dated results for competitions absent from the automated archives.
+VERIFIED_H2H_RESULTS = {
+    ("esp", "celtafortuna", "realoviedo"): (
+        ("2015-03-08", "celtafortuna", "realoviedo", 1, 4),
+        ("2014-10-19", "realoviedo", "celtafortuna", 5, 1),
+        ("2014-04-13", "realoviedo", "celtafortuna", 5, 1),
+        ("2013-11-24", "celtafortuna", "realoviedo", 2, 2),
+        ("2012-01-29", "realoviedo", "celtafortuna", 3, 0),
+        ("2011-09-04", "celtafortuna", "realoviedo", 2, 2),
+        ("2006-12-13", "realoviedo", "celtafortuna", 2, 0),
+        ("2006-12-06", "celtafortuna", "realoviedo", 4, 4),
+    ),
+}
+
+
 def supplement_head_to_head(match, primary):
     league = match.get("espn_league")
     team_key = italian_h2h_key if league == "ita.2" else archive_h2h_key
@@ -1888,7 +1907,17 @@ def supplement_head_to_head(match, primary):
     archive = [(row, "Football Charts (CC BY 4.0)") for row in football_charts_results(league)]
     if league == "ita.2":
         archive.extend((row, "openfootball Italy (CC0)") for row in openfootball_serie_b_results())
-    archive.extend((row, "openfootball (CC0)") for row in openfootball_h2h_rows(league))
+    country = (league or "").split(".", 1)[0]
+    for competition in OPENFOOTBALL_H2H:
+        if competition == league or competition.startswith(country + "."):
+            archive.extend((row, "openfootball (CC0)") for row in openfootball_h2h_rows(competition))
+    for date, hosts, visitors, goals_home, goals_away in VERIFIED_H2H_RESULTS.get(
+        (country, *sorted((home, away))), ()
+    ):
+        archive.append(({"date": date, "home": hosts, "away": visitors,
+                         "ft_home": goals_home, "ft_away": goals_away,
+                         "ht_home": None, "ht_away": None},
+                        "Real Oviedo / BDFutbol / WorldFootball"))
     if league in ("eng.1", "eng.2", "eng.3", "eng.4", "eng.fa", "eng.league_cup"):
         archive.extend((row, ENGLISH_RESULTS_SOURCE) for row in english_h2h_rows(home, away))
     archive.extend((row, WORLD_RESULTS_SOURCE) for row in world_h2h_rows(league, home, away))
