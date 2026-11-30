@@ -771,6 +771,7 @@ def iddaa_team_key(name):
                "thunberneroberland": "thun", "stgallen1879": "stgallen",
                "celtavigob": "celtafortuna", "celtadevigob": "celtafortuna",
                "rcceltafortuna": "celtafortuna", "rcceltab": "celtafortuna",
+               "sportingdebraga": "braga", "sportingclubedebraga": "braga", "scbraga": "braga",
                "kudrivkairpin": "kudrivka", "bukovinachernovtsy": "bukovyna",
                "jselbiar": "elbiar", "usbiskra": "biskra",
                "mbrouissat": "rouisset", "usmkhenchela": "khenchela",
