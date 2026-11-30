@@ -883,7 +883,24 @@ def iddaa_analysis_match(day, mid, *, allow_bulletin_history=False):
         "Rusya Futbol Ulusal Ligi": "rus.2", "Bulgaria First Division": "bul.1",
         "Kuveyt Premier Ligi": "kuw.1", "Czech Republic Second Division": "cze.2",
     }
-    league = league_codes.get((fixture.get("league") or "").strip())
+    league_codes.update({
+        "İspanya 2. Lig": "esp.2", "İspanya La Liga 2": "esp.2",
+        "Spanish LALIGA 2": "esp.2", "İtalya Serie C": "ita.3",
+        "Danimarka Süper Lig": "den.1", "Danimarka Süper Ligi": "den.1",
+        "Norveç Eliteserien": "nor.1", "Polonya Ekstraklasa": "pol.1",
+        "Portekiz 1. Lig": "por.1", "Portekiz Premier Lig": "por.1",
+        "Portuguese Primeira Liga": "por.1", "Portugal Portekiz 2. Lig": "por.2",
+        "Rusya Premier Lig": "rus.1", "Indian Super League": "ind.1",
+        "Brazilian Serie A": "bra.1", "Campeonato Brasileiro Série A": "bra.1",
+        "Chilean Primera División": "chi.1", "Colombian Primera A": "col.1",
+        "Argentine Liga Profesional de Fútbol": "arg.1",
+        "Bolivian Liga Profesional": "bol.1", "Paraguayan Primera División": "par.1",
+        "Venezuelan Primera División": "ven.1", "Honduran Liga Nacional": "hon.1",
+        "Mexican Liga BBVA MX": "mex.1", "LigaPro Ecuador": "ecu.1",
+    })
+    league_key = team_match_key((fixture.get("league") or "").replace("ı", "i"))
+    league = next((code for name, code in league_codes.items()
+                   if team_match_key(name.replace("ı", "i")) == league_key), None)
     scopes = (league, None) if league in ESPN_LEAGUES else (None,)
     close_matches = {}
     for scope in scopes:
