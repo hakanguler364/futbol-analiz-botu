@@ -2683,7 +2683,7 @@ class Handler(AccessHandler, http.server.BaseHTTPRequestHandler):
                 self.send({"score": scores.get("full"), "half": scores.get("half")})
                 return
             if path.startswith("/api/analyze/"):
-                raw_id = path.rsplit("/", 1)[1]
+                raw_id = urllib.parse.unquote(path.rsplit("/", 1)[1])
                 mid = int(raw_id.removeprefix("daily:"))
                 if path.startswith("/api/analyze/iddaa/"):
                     day = valid_date(urllib.parse.parse_qs(parsed.query).get("date", [""])[0])
