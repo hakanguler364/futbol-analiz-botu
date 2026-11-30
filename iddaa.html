@@ -30,6 +30,12 @@ main { width:100%;max-width:none }
 <h1>İddaa Bülteni</h1>
 <label>Maç tarihi <input type="date" id="day"></label>
 <p id="status" role="status"></p>
+<section aria-labelledby="highTitle">
+ <h2 id="highTitle">Tüm ligler · 80 ve üzeri</h2>
+ <p id="highStatus" role="status"></p>
+ <button type="button" id="loadPending">Bekleyen maçları yükle</button>
+ <ul id="highScores"></ul>
+</section>
 <div class="bulletin">
 <div><h2>Ligler</h2><aside id="leagues" aria-label="Lig seçimi"></aside></div>
 <section aria-label="Maçlar"><h2>Maçlar</h2><div id="fixtures"></div></section>
@@ -75,13 +81,87 @@ function turkishLeagueName(name) {
 let request = 0;
 let rows = [];
 let results = new Map();
+const storagePrefix = 'futbol-ready-v1:';
+const highStatus = document.getElementById('highStatus');
+const highScores = document.getElementById('highScores');
+const loadPending = document.getElementById('loadPending');
+const labels = {ms1:'MS1',ms0:'MS0',ms2:'MS2',half05:'İlk yarı 0,5 Üst',full25:'90 dk 2,5 Üst'};
+let summaries = {};
+let bulkRunning = false;
+
+function clearSummaries() {
+ try {
+  for (const key of Object.keys(sessionStorage)) {
+   if (key.startsWith(storagePrefix)) sessionStorage.removeItem(key);
+  }
+ } catch {}
+}
+
+function drawHighScores(message = '') {
+ const ready = rows.filter(row => Object.hasOwn(summaries, row.id));
+ const pending = rows.length - ready.length;
+ const picks = ready.flatMap(row => summaries[row.id].map(({market, score}) => ({row, market, score})));
+ highStatus.textContent = ready.length + ' analiz yüklendi · ' + pending + ' bekliyor · ' +
+  picks.length + ' uygun tahmin' + (message ? ' · ' + message : '');
+ loadPending.disabled = bulkRunning || !pending;
+ highScores.replaceChildren();
+ for (const {row, market, score} of picks) {
+  const item = document.createElement('li');
+  item.textContent = timeFormat.format(new Date(row.kickoff)) + ' · ' +
+   row.home + ' – ' + row.away + ' · ' + labels[market] + ' · ' + score;
+  highScores.append(item);
+ }
+}
+
+function requestAnalysis(row, date, cache) {
+ if (cache.has(row.id)) return cache.get(row.id);
+ const pending = get('/api/analyze/iddaa/' + encodeURIComponent(row.id) + '?date=' + encodeURIComponent(date))
+  .then(data => {
+   const view = data.view || analysisView(data, enabledPanels);
+   if (date === day.value && cache === results && view.hasAnalysisData) {
+    summaries[row.id] = Object.keys(labels).filter(market =>
+     view.marketReady?.[market] && Number.isFinite(view.scores?.[market]) && view.scores[market] >= 80
+    ).map(market => ({market, score:Math.round(view.scores[market])}));
+    try { sessionStorage.setItem(storagePrefix + date, JSON.stringify(summaries)); } catch {}
+    drawHighScores();
+   }
+   return view;
+  }).catch(error => {
+   cache.delete(row.id);
+   throw error;
+  });
+ cache.set(row.id, pending);
+ return pending;
+}
+
+loadPending.addEventListener('click', async () => {
+ if (bulkRunning) return;
+ bulkRunning = true;
+ const date = day.value;
+ const cache = results;
+ const pending = rows.filter(row => !Object.hasOwn(summaries, row.id));
+ drawHighScores('Yükleniyor');
+ let failures = 0;
+ try {
+  for (let offset = 0; offset < pending.length && cache === results; offset += 2) {
+   const batch = pending.slice(offset, offset + 2);
+   const responses = await Promise.allSettled(batch.map(row => requestAnalysis(row, date, cache)));
+   failures += responses.filter(response => response.status === 'rejected').length;
+   if (responses.some(response => response.status === 'rejected' && response.reason.rateLimited)) break;
+  }
+ } finally {
+  bulkRunning = false;
+  drawHighScores(cache === results && failures ? failures + ' istek tamamlanamadı' : '');
+ }
+});
 async function get(url, options) {
  const response = await fetch(url, options);
- if(response.status === 401) { location.reload(); throw new Error("Oturum sona erdi."); }
+ if(response.status === 401) { clearSummaries(); location.reload(); throw new Error("Oturum sona erdi."); }
  const data = await response.json();
  if (!response.ok) {
   const error = new Error(data.error || 'İstek tamamlanamadı.');
   error.matchUnverified = data.match_unverified === true;
+  error.rateLimited = response.status === 429;
   throw error;
  }
  return data;
@@ -198,9 +278,7 @@ function render(selected) {
   button.addEventListener('click', async () => {
    button.disabled = true;
    button.textContent = 'Maç verileri yükleniyor…';
-   const pending = cache.get(row.id) || get('/api/analyze/iddaa/' + row.id + '?date=' + encodeURIComponent(date))
-    .then(data => data.view || analysisView(data, enabledPanels));
-   cache.set(row.id, pending);
+   const pending = requestAnalysis(row, date, cache);
    try {
     show(await pending);
     button.hidden = true;
@@ -219,6 +297,11 @@ function render(selected) {
 async function load() {
  const current = ++request;
  results = new Map();
+ rows = [];
+ summaries = {};
+ highScores.replaceChildren();
+ highStatus.textContent = '';
+ loadPending.disabled = true;
  leagues.replaceChildren();
  fixtures.replaceChildren();
  status.textContent = 'Bülten yükleniyor…';
@@ -226,6 +309,8 @@ async function load() {
   const data = await get('/api/iddaa?date=' + encodeURIComponent(day.value));
   if(current !== request) return;
   rows = data.matches;
+  try { summaries = JSON.parse(sessionStorage.getItem(storagePrefix + day.value)) || {}; } catch {}
+  drawHighScores();
   const names = new Map(rows.map(row => [String(row.leagueId),turkishLeagueName(row.league)]));
   const options = [['','Tümü'], ...Array.from(names).sort((a,b)=>a[1].localeCompare(b[1],'tr'))];
   for(const [id,name] of options) {
@@ -247,6 +332,7 @@ async function load() {
 document.getElementById('signOut').addEventListener('click', async () => {
  try {
   await get('/auth/logout', {method:'POST', headers:{'X-Futbol-Request':'1'}});
+  clearSummaries();
   location.replace('/');
  } catch(error) { document.getElementById('accountMessage').textContent = error.message; }
 });
