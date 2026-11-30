@@ -330,7 +330,11 @@ async function load() {
  try {
   const data = await get('/api/iddaa?date=' + encodeURIComponent(day.value));
   if(current !== request) return;
-  rows = data.matches;
+  const under21 = /(?:^|[^a-z0-9])u[\s-]*21(?:$|[^a-z0-9])/i;
+  rows = data.matches.filter(row =>
+   !['33472', '33807'].includes(String(row.leagueId)) &&
+   ![row.league, row.home, row.away].some(name => under21.test(name || ''))
+  );
   try { summaries = JSON.parse(sessionStorage.getItem(storagePrefix + day.value)) || {}; } catch {}
   drawHighScores();
   const names = new Map(rows.map(row => [String(row.leagueId),turkishLeagueName(row.league)]));
