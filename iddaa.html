@@ -11,9 +11,10 @@ main { width:100%;max-width:none }
 .bulletin button { width:100%;text-align:left;margin:0;overflow-wrap:anywhere }
 .bulletin button[aria-pressed="true"], .bulletin .load-match { background:#087568;color:#fff }
 .bulletin summary { padding:6px 8px;cursor:pointer;font-size:13px;font-weight:500;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
-.match-row { display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px;align-items:center;white-space:normal }
+.match-row { display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:6px;align-items:center;white-space:normal }
+.match-ready { color:#86efac;font-size:12px;font-weight:700;white-space:nowrap }
 .match-teams { min-width:0;overflow-wrap:anywhere }
-.match-score { text-align:right;white-space:nowrap; color:#86efac;font-weight:700;font-variant-numeric:tabular-nums }
+.match-score { grid-column:4;text-align:right;white-space:nowrap; color:#86efac;font-weight:700;font-variant-numeric:tabular-nums }
 .bulletin details.card { margin:0 0 4px;padding:0;min-width:0 }
 .bulletin details[open] summary { white-space:normal;overflow-wrap:anywhere }
 .bulletin details > :not(summary) { margin:0 8px 6px;width:calc(100% - 16px) }
@@ -33,7 +34,7 @@ main { width:100%;max-width:none }
 <section aria-labelledby="highTitle">
  <h2 id="highTitle">Tüm ligler · 80 ve üzeri</h2>
  <p id="highStatus" role="status"></p>
- <button type="button" id="loadPending">Bekleyen maçları yükle</button>
+ <button type="button" id="loadPending">Verileri yükle</button>
  <ul id="highScores"></ul>
 </section>
 <div class="bulletin">
@@ -81,6 +82,9 @@ function turkishLeagueName(name) {
 let request = 0;
 let rows = [];
 let results = new Map();
+let readyViews = new Map();
+const visibleCards = new Map();
+let analysisQueue = Promise.resolve();
 const storagePrefix = 'futbol-ready-v1:';
 const highStatus = document.getElementById('highStatus');
 const highScores = document.getElementById('highScores');
@@ -103,10 +107,10 @@ function clearSummaries() {
 
 function drawHighScores(message = '') {
  const ready = rows.filter(row => Object.hasOwn(summaries, row.id));
- const pending = rows.filter(row => supportsBatchAnalysis(row) && !Object.hasOwn(summaries, row.id)).length;
- const skipped = rows.length - ready.length - pending;
+ const pending = rows.filter(row => supportsBatchAnalysis(row) && !readyViews.has(row.id)).length;
+ const skipped = rows.filter(row => !supportsBatchAnalysis(row) && !Object.hasOwn(summaries, row.id)).length;
  const picks = ready.flatMap(row => summaries[row.id].map(({market, score}) => ({row, market, score})));
- highStatus.textContent = ready.length + ' analiz yüklendi · ' + pending + ' bekliyor · ' +
+ highStatus.textContent = readyViews.size + ' analiz yüklendi · ' + pending + ' bekliyor · ' +
   picks.length + ' uygun tahmin' + (skipped ? ' · ' + skipped + ' otomatik analiz dışında' : '') + (message ? ' · ' + message : '');
  loadPending.disabled = bulkRunning || !pending;
  highScores.replaceChildren();
@@ -120,31 +124,39 @@ function drawHighScores(message = '') {
 
 function requestAnalysis(row, date, cache) {
  if (cache.has(row.id)) return cache.get(row.id);
- const pending = get('/api/analyze/iddaa/' + encodeURIComponent(row.id) + '?date=' + encodeURIComponent(date))
+ const pending = analysisQueue.then(() => {
+  if (cache !== results) throw new Error('Bülten tarihi değişti.');
+  return get('/api/analyze/iddaa/' + encodeURIComponent(row.id) + '?date=' + encodeURIComponent(date));
+ })
   .then(data => {
    const view = data.view || analysisView(data, enabledPanels);
    if (date === day.value && cache === results && view.hasAnalysisData) {
+    readyViews.set(row.id, view);
+    visibleCards.get(row.id)?.(view);
     summaries[row.id] = Object.keys(labels).filter(market =>
      view.marketReady?.[market] && Number.isFinite(view.scores?.[market]) && view.scores[market] >= 80
     ).map(market => ({market, score:Math.round(view.scores[market])}));
     try { sessionStorage.setItem(storagePrefix + date, JSON.stringify(summaries)); } catch {}
     drawHighScores();
    }
+   if (!view.hasAnalysisData) cache.delete(row.id);
    return view;
   }).catch(error => {
    cache.delete(row.id);
    throw error;
   });
  cache.set(row.id, pending);
+ analysisQueue = pending.catch(() => {});
  return pending;
 }
 
 loadPending.addEventListener('click', async () => {
  if (bulkRunning) return;
  bulkRunning = true;
+ fixtures.querySelectorAll(".load-match").forEach(button => { button.disabled = true; });
  const date = day.value;
  const cache = results;
- const pending = rows.filter(row => supportsBatchAnalysis(row) && !Object.hasOwn(summaries, row.id));
+ const pending = rows.filter(row => supportsBatchAnalysis(row) && !readyViews.has(row.id));
  const batchSize = 5;
  let failures = 0;
  let stopped = false;
@@ -155,8 +167,7 @@ loadPending.addEventListener('click', async () => {
     if (cache !== results) break;
     drawHighScores('Yükleniyor · ' + timeFormat.format(new Date(row.kickoff)) + ' · ' + row.home + ' – ' + row.away);
     try {
-     const view = await requestAnalysis(row, date, cache);
-     if (!view.hasAnalysisData) cache.delete(row.id);
+     await requestAnalysis(row, date, cache);
     } catch (error) {
      failures += 1;
      if (!error.httpStatus || error.httpStatus === 429 || error.httpStatus >= 500) {
@@ -171,6 +182,7 @@ loadPending.addEventListener('click', async () => {
   }
  } finally {
   bulkRunning = false;
+  fixtures.querySelectorAll(".load-match").forEach(button => { button.disabled = false; });
   const message = stopped ? 'Bağlantı veya sunucu hatası · Yükleme duraklatıldı' :
    failures ? failures + ' istek tamamlanamadı' : '';
   drawHighScores(cache === results ? message : '');
@@ -191,6 +203,7 @@ async function get(url, options) {
 function render(selected) {
  for(const button of leagues.children) button.setAttribute('aria-pressed', String(button.dataset.league === selected));
  fixtures.replaceChildren();
+ visibleCards.clear();
  const visible = rows.filter(row => !selected || String(row.leagueId) === selected);
  status.textContent = visible.length + ' maç';
  for(const row of visible) {
@@ -207,7 +220,11 @@ function render(selected) {
   teams.textContent = row.home + ' – ' + row.away;
   const rowScore = document.createElement('strong');
   rowScore.className = 'match-score';
-  line.append(kickoff, teams, rowScore);
+  const ready = document.createElement('span');
+  ready.className = 'match-ready';
+  ready.textContent = '✓ Hazır';
+  ready.hidden = true;
+  line.append(kickoff, teams, ready, rowScore);
   label.append(line);
   rowScore.setAttribute('aria-live', 'polite');
   function showScore(finalScore, half) {
@@ -291,24 +308,28 @@ function render(selected) {
    }
    output.replaceChildren(title, fields);
   }
-  showBulletinCard();
-  if(cache.has(row.id)) {
-   const cached = cache.get(row.id);
+  function showReady(view) {
+   show(view);
+   ready.hidden = false;
    button.hidden = true;
-   cached.then(show).catch(() => { showBulletinCard(); button.hidden = false; });
   }
+  visibleCards.set(row.id, showReady);
+  button.disabled = bulkRunning;
+  if (readyViews.has(row.id)) showReady(readyViews.get(row.id));
+  else showBulletinCard();
   button.addEventListener('click', async () => {
+   if (bulkRunning) return;
    button.disabled = true;
    button.textContent = 'Maç verileri yükleniyor…';
    const pending = requestAnalysis(row, date, cache);
    try {
-    show(await pending);
-    button.hidden = true;
+    const view = await pending;
+    if (!view.hasAnalysisData) show(view);
    } catch {
     cache.delete(row.id);
     showBulletinCard();
    } finally {
-    button.disabled = false;
+    button.disabled = bulkRunning;
     button.textContent = 'Verileri yükle';
    }
   });
@@ -319,6 +340,8 @@ function render(selected) {
 async function load() {
  const current = ++request;
  results = new Map();
+ readyViews = new Map();
+ visibleCards.clear();
  rows = [];
  summaries = {};
  highScores.replaceChildren();
