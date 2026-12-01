@@ -775,6 +775,7 @@ def iddaa_team_key(name):
                "kudrivkairpin": "kudrivka", "bukovinachernovtsy": "bukovyna",
                "jselbiar": "elbiar", "usbiskra": "biskra",
                "mbrouissat": "rouisset", "usmkhenchela": "khenchela",
+               "newcastleutdjets": "newcastlejets", "newcastleunitedjets": "newcastlejets",
                "shinnikyar": "shinnikyaroslavl", "sfcopava": "opava",
                "alsalibikhaet": "alsulaibikhat", "alqadsia": "alqadisiya"}
     normalized = team_match_key(re.sub(r"\b(?:FC|FK|SK|CF|AFC|AC|AS)\b", "", name or "", flags=re.I))
@@ -896,6 +897,8 @@ def iddaa_analysis_match(day, mid, *, allow_bulletin_history=False):
         "Chilean Primera División": "chi.1", "Colombian Primera A": "col.1",
         "Argentine Liga Profesional de Fútbol": "arg.1",
         "Bolivian Liga Profesional": "bol.1", "Paraguayan Primera División": "par.1",
+        "AFC Asya Şampiyonlar Ligi Doğu": "afc.champions",
+        "Asya Şampiyonlar Ligi Doğu": "afc.champions",
         "Venezuelan Primera División": "ven.1", "Honduran Liga Nacional": "hon.1",
         "Mexican Liga BBVA MX": "mex.1", "LigaPro Ecuador": "ecu.1",
     })
