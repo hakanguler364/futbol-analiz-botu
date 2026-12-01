@@ -862,15 +862,7 @@ def iddaa_close_team_name(expected, candidate):
     return SequenceMatcher(None, expected, candidate, autojunk=False).ratio() >= 0.92
 
 
-def iddaa_analysis_match(day, mid, *, allow_bulletin_history=False):
-    with IDDAA_LOCK:
-        fixture = IDDAA_BULLETIN_ROWS.get(day, {}).get(mid)
-    if fixture is None:
-        fixture = next((row for row in iddaa_fixtures(day) if row["id"] == mid), None)
-    if fixture is None:
-        return None
-    kickoff = datetime.datetime.fromisoformat(fixture["kickoff"])
-    expected = iddaa_fixture_key(fixture["home"], fixture["away"])
+def iddaa_league_codes():
     league_codes = {
         "Türkiye Süper Lig": "tur.1", "İngiltere Premier Lig": "eng.1",
         "İspanya La Liga": "esp.1", "İtalya Serie A": "ita.1",
@@ -902,15 +894,52 @@ def iddaa_analysis_match(day, mid, *, allow_bulletin_history=False):
         "Venezuelan Primera División": "ven.1", "Honduran Liga Nacional": "hon.1",
         "Mexican Liga BBVA MX": "mex.1", "LigaPro Ecuador": "ecu.1",
     })
-    league_key = team_match_key((fixture.get("league") or "").replace("ı", "i"))
-    league = next((code for name, code in league_codes.items()
-                   if team_match_key(name.replace("ı", "i")) == league_key), None)
+    league_codes.update({
+        "İngiltere Championship": "eng.2", "English League Championship": "eng.2",
+        "Almanya 2. Bundesliga": "ger.2", "German 2. Bundesliga": "ger.2",
+        "Almanya 3. Lig": "ger.3", "German 3. Liga": "ger.3",
+        "Belçika 1. Lig": "bel.1", "Belgian Pro League": "bel.1",
+        "Avusturya Bundesliga": "aut.1", "Austrian Bundesliga": "aut.1",
+        "İsveç Allsvenskan": "swe.1", "Swedish Allsvenskan": "swe.1",
+        "Yunanistan Süper Lig": "gre.1", "Greek Super League": "gre.1",
+        "Çekya 1. Lig": "cze.1", "Czech First League": "cze.1",
+        "Portekiz 2. Lig": "por.2", "Portuguese Liga 2": "por.2",
+        "Turkish Super Lig": "tur.1", "Turkish 1. Lig": "tur.2",
+        "UEFA Şampiyonlar Ligi": "uefa.champions", "UEFA Champions League": "uefa.champions",
+    })
+    league_codes.update({name: code for code, (name, _) in SOCCERWAY_LEAGUES.items()})
+    return {iddaa_league_key(name): code for name, code in league_codes.items()}
+
+
+def iddaa_league_key(name):
+    return team_match_key((name or "").casefold().replace("ı", "i"))
+
+
+def iddaa_analysis_match(day, mid, *, allow_bulletin_history=False):
+    with IDDAA_LOCK:
+        fixture = IDDAA_BULLETIN_ROWS.get(day, {}).get(mid)
+    if fixture is None:
+        fixture = next((row for row in iddaa_fixtures(day) if row["id"] == mid), None)
+    if fixture is None:
+        return None
+    kickoff = datetime.datetime.fromisoformat(fixture["kickoff"])
+    expected = iddaa_fixture_key(fixture["home"], fixture["away"])
+    league_codes = iddaa_league_codes()
+    league_key = iddaa_league_key(fixture.get("league"))
+    league = league_codes.get(league_key)
     scopes = (league, None) if league in ESPN_LEAGUES else (None,)
-    close_matches = {}
     for scope in scopes:
         candidates, _ = matches(day, scope)
         verified = {}
+        close_matches = {}
         for match in candidates:
+            candidate_key = iddaa_league_key(match.get("competition", {}).get("name"))
+            candidate_league = match.get("espn_league") or league_codes.get(candidate_key)
+            if not scope and (
+                (league and candidate_league != league)
+                or (not league and candidate_key != league_key)
+            ):
+                continue
             try:
                 actual = fixture_kickoff(match["utcDate"])
             except (KeyError, TypeError, ValueError):
@@ -931,8 +960,8 @@ def iddaa_analysis_match(day, mid, *, allow_bulletin_history=False):
                     close_matches[match["id"]] = match
         if verified:
             return next(iter(verified.values())) if len(verified) == 1 else None
-    if len(close_matches) == 1:
-        return next(iter(close_matches.values()))
+        if close_matches:
+            return next(iter(close_matches.values())) if len(close_matches) == 1 else None
     if allow_bulletin_history and league and all(expected) and expected[0] != expected[1]:
         return {
             "id": f"iddaa:{day}:{mid}",
