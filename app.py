@@ -777,6 +777,7 @@ def iddaa_team_key(name):
                "mbrouissat": "rouisset", "usmkhenchela": "khenchela",
                "newcastleutdjets": "newcastlejets", "newcastleunitedjets": "newcastlejets",
                "shinnikyar": "shinnikyaroslavl", "sfcopava": "opava",
+               "hearts": "heartofmidlothian", "dundeeutd": "dundeeunited",
                "alsalibikhaet": "alsulaibikhat", "alqadsia": "alqadisiya"}
     normalized = team_match_key(re.sub(r"\b(?:FC|FK|SK|CF|AFC|AC|AS)\b", "", name or "", flags=re.I))
     return aliases.get(normalized, normalized)
@@ -899,6 +900,11 @@ def iddaa_league_codes():
         "Almanya 2. Bundesliga": "ger.2", "German 2. Bundesliga": "ger.2",
         "Almanya 3. Lig": "ger.3", "German 3. Liga": "ger.3",
         "Belçika 1. Lig": "bel.1", "Belgian Pro League": "bel.1",
+        "İskoçya Premier Ligi": "sco.1", "İskoçya Premiership": "sco.1",
+        "Scottish Premiership": "sco.1",
+        "İskoçya Championship": "sco.2", "Scottish Championship": "sco.2",
+        "İskoçya League One": "sco.3", "Scottish League One": "sco.3",
+        "İskoçya League Two": "sco.4", "Scottish League Two": "sco.4",
         "Avusturya Bundesliga": "aut.1", "Austrian Bundesliga": "aut.1",
         "İsveç Allsvenskan": "swe.1", "Swedish Allsvenskan": "swe.1",
         "Yunanistan Süper Lig": "gre.1", "Greek Super League": "gre.1",
