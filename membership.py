@@ -5,6 +5,7 @@ production memberships without a persistent disk or external database.
 """
 import hashlib
 import hmac
+import os
 import re
 import secrets
 import sqlite3
@@ -237,7 +238,7 @@ def recover_admin_password(db, phone, code, password, *, admin_phone, recovery_c
     reset_password(db, member["id"], password)
 
 
-def login(db, phone, password, display_name=None):
+def login(db, phone, password, display_name=None, *, include_duration=False):
     phone = normalize_phone(phone)
     member = db.execute("SELECT * FROM members WHERE phone=?", (phone,)).fetchone()
     # Equalize nonexistent-account work; do not reveal which phone numbers exist.
@@ -260,10 +261,11 @@ def login(db, phone, password, display_name=None):
         raise ValueError("Telefon veya şifre hatalı")
     db.execute("DELETE FROM sessions WHERE expires_at <= ?", (now,))
     token = secrets.token_urlsafe(32)
+    duration = 30 * 86400 if member["is_admin"] and os.environ.get("RENDER") == "true" else SESSION_SECONDS
     db.execute("INSERT INTO sessions VALUES(?,?,?,?)",
-               (hashlib.sha256(token.encode()).hexdigest(), member["id"], now+SESSION_SECONDS, now))
+               (hashlib.sha256(token.encode()).hexdigest(), member["id"], now+duration, now))
     db.commit()
-    return token
+    return (token, duration) if include_duration else token
 
 
 def authenticate(db, token, *, count_analysis=False):

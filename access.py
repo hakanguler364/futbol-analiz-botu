@@ -176,9 +176,11 @@ class AccessHandler:
                                              display_name=data.get("display_name"))
                     self.send({"message": "Yeni hesaplar yönetici onayından sonra açılır."}, 202)
                     return
-                token = membership.login(db, data.get("phone"), data.get("password"),
-                                         data.get("display_name"))
-                self.send({"ok": True}, cookie=self.session_cookie(token, membership.SESSION_SECONDS))
+                token, duration = membership.login(
+                    db, data.get("phone"), data.get("password"), data.get("display_name"),
+                    include_duration=True,
+                )
+                self.send({"ok": True}, cookie=self.session_cookie(token, duration))
         except PermissionError as exc:
             self.send({"error": str(exc)}, 403)
         except OverflowError as exc:
