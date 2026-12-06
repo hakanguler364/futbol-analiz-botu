@@ -30,6 +30,11 @@ main { width:100%;max-width:none }
 </nav>
 <h1>İddaa Bülteni</h1>
 <label>Maç tarihi <input type="date" id="day"></label>
+<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-top:8px">
+ <label>Başlangıç saati <input type="time" id="bulletinFrom"></label>
+ <label>Bitiş saati <input type="time" id="bulletinTo"></label>
+ <button type="button" id="bulletinAllDay">Tüm Gün</button>
+</div>
 <p id="status" role="status"></p>
 <section aria-labelledby="highTitle">
  <h2 id="highTitle">Tüm ligler · 80 ve üzeri</h2>
@@ -46,6 +51,9 @@ main { width:100%;max-width:none }
 /* SHARED_ANALYSIS_VIEW */
 const enabledPanels = /* ENABLED_PANELS */ null;
 const day = document.getElementById('day');
+const fromTime = document.getElementById('bulletinFrom');
+const toTime = document.getElementById('bulletinTo');
+let selectedLeague = '';
 const status = document.getElementById('status');
 const leagues = document.getElementById('leagues');
 const fixtures = document.getElementById('fixtures');
@@ -105,9 +113,24 @@ function clearSummaries() {
  } catch {}
 }
 
+function matchesBulletinTime(row) {
+ const from = fromTime.value, to = toTime.value;
+ if (!from && !to) return true;
+ const kickoff = new Date(row.kickoff);
+ if (!Number.isFinite(kickoff.getTime())) return false;
+ const time = timeFormat.format(kickoff);
+ if (from && to && from > to) return time >= from || time <= to;
+ return (!from || time >= from) && (!to || time <= to);
+}
+
+function pendingAnalyses() {
+ return rows.filter(row => matchesBulletinTime(row) && !Array.isArray(row.score) &&
+  supportsBatchAnalysis(row) && !readyViews.has(row.id));
+}
+
 function drawHighScores(message = '') {
- const ready = rows.filter(row => Object.hasOwn(summaries, row.id));
- const pending = rows.filter(row => supportsBatchAnalysis(row) && !readyViews.has(row.id)).length;
+ const ready = rows.filter(row => matchesBulletinTime(row) && Object.hasOwn(summaries, row.id));
+ const pending = pendingAnalyses().length;
  const skipped = rows.filter(row => !supportsBatchAnalysis(row) && !Object.hasOwn(summaries, row.id)).length;
  const picks = ready.flatMap(row => summaries[row.id].map(({market, score}) => ({row, market, score})));
  highStatus.textContent = readyViews.size + ' analiz yüklendi · ' + pending + ' bekliyor · ' +
@@ -156,7 +179,7 @@ loadPending.addEventListener('click', async () => {
  fixtures.querySelectorAll(".load-match").forEach(button => { button.disabled = true; });
  const date = day.value;
  const cache = results;
- const pending = rows.filter(row => supportsBatchAnalysis(row) && !readyViews.has(row.id));
+ const pending = pendingAnalyses();
  const batchSize = 5;
  let failures = 0;
  let stopped = false;
@@ -165,6 +188,7 @@ loadPending.addEventListener('click', async () => {
    const batch = pending.slice(offset, offset + batchSize);
    for (const row of batch) {
     if (cache !== results) break;
+    if (!matchesBulletinTime(row) || Array.isArray(row.score)) continue;
     drawHighScores('Yükleniyor · ' + timeFormat.format(new Date(row.kickoff)) + ' · ' + row.home + ' – ' + row.away);
     try {
      await requestAnalysis(row, date, cache);
@@ -201,10 +225,11 @@ async function get(url, options) {
  return data;
 }
 function render(selected) {
+ selectedLeague = selected;
  for(const button of leagues.children) button.setAttribute('aria-pressed', String(button.dataset.league === selected));
  fixtures.replaceChildren();
  visibleCards.clear();
- const visible = rows.filter(row => !selected || String(row.leagueId) === selected);
+ const visible = rows.filter(row => matchesBulletinTime(row) && (!selected || String(row.leagueId) === selected));
  status.textContent = visible.length + ' maç';
  for(const row of visible) {
   const details = document.createElement('details');
@@ -230,6 +255,7 @@ function render(selected) {
   function showScore(finalScore, half) {
    if (!Array.isArray(finalScore) || finalScore.length !== 2 ||
        !finalScore.every(Number.isInteger)) return;
+   row.score = finalScore;
    rowScore.textContent = 'MS ' + finalScore.join('–');
    if (Array.isArray(half) && half.length === 2 && half.every(Number.isInteger)) {
     const halfScore = document.createElement('small');
@@ -387,5 +413,15 @@ document.getElementById('signOut').addEventListener('click', async () => {
 });
 day.value = dateFormat.format(new Date());
 day.addEventListener('change', load);
+function updateBulletinTime() {
+ render(selectedLeague);
+ drawHighScores();
+}
+fromTime.addEventListener('change', updateBulletinTime);
+toTime.addEventListener('change', updateBulletinTime);
+document.getElementById('bulletinAllDay').addEventListener('click', () => {
+ fromTime.value = toTime.value = '';
+ updateBulletinTime();
+});
 load();
 </script></body></html>
