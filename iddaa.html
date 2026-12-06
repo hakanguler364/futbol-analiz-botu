@@ -20,6 +20,9 @@ main { width:100%;max-width:none }
 .bulletin details > :not(summary) { margin:0 8px 6px;width:calc(100% - 16px) }
 .bulletin h2 { margin:0 0 8px;font-size:18px }
 .bulletin a, main > a { color:#5eead4 }
+.bulletin-time-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-width:360px;margin:8px 0}
+.bulletin-time-fields label{display:grid;gap:4px;min-width:0}
+.bulletin-time-fields input{width:100%;min-width:0;box-sizing:border-box}
 </style></head>
 <body><main>
 <nav id="accountNav" hidden aria-label="Hesap">
@@ -30,11 +33,11 @@ main { width:100%;max-width:none }
 </nav>
 <h1>İddaa Bülteni</h1>
 <label>Maç tarihi <input type="date" id="day"></label>
-<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-top:8px">
+<div class="bulletin-time-fields">
  <label>Başlangıç saati <input type="time" id="bulletinFrom"></label>
  <label>Bitiş saati <input type="time" id="bulletinTo"></label>
- <button type="button" id="bulletinAllDay">Tüm Gün</button>
 </div>
+<button type="button" id="bulletinAllDay">Tüm Gün</button>
 <p id="status" role="status"></p>
 <section aria-labelledby="highTitle">
  <h2 id="highTitle">Tüm ligler · 80 ve üzeri</h2>
