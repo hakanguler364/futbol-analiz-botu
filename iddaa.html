@@ -237,6 +237,7 @@ function render(selected) {
  for(const row of visible) {
   const details = document.createElement('details');
   details.className = 'card';
+  details.dataset.matchId = String(row.id);
   const label = document.createElement('summary');
   const line = document.createElement('span');
   line.className = 'match-row';
@@ -379,18 +380,21 @@ async function load() {
  leagues.replaceChildren();
  fixtures.replaceChildren();
  status.textContent = 'Bülten yükleniyor…';
- try {
-  const data = await get('/api/iddaa?date=' + encodeURIComponent(day.value));
-  if(current !== request) return;
+ const url = '/api/iddaa?date=' + encodeURIComponent(day.value);
+ const controller = new AbortController();
+ let fullApplied = false;
+ try { summaries = JSON.parse(sessionStorage.getItem(storagePrefix + day.value)) || {}; } catch {}
+
+ function showMatches(data) {
   const under21 = /(?:^|[^a-z0-9])u[\s-]*21(?:$|[^a-z0-9])/i;
   rows = data.matches.filter(row =>
    !['33472', '33807'].includes(String(row.leagueId)) &&
    ![row.league, row.home, row.away].some(name => under21.test(name || ''))
   );
-  try { summaries = JSON.parse(sessionStorage.getItem(storagePrefix + day.value)) || {}; } catch {}
   drawHighScores();
   const names = new Map(rows.map(row => [String(row.leagueId),turkishLeagueName(row.league)]));
   const options = [['','Tümü'], ...Array.from(names).sort((a,b)=>a[1].localeCompare(b[1],'tr'))];
+  leagues.replaceChildren();
   for(const [id,name] of options) {
    const button = document.createElement('button');
    button.type = 'button';
@@ -401,10 +405,31 @@ async function load() {
    button.addEventListener('click', () => render(id));
    leagues.append(button);
   }
-  render('');
+  const openIds = new Set(Array.from(fixtures.querySelectorAll('details[open]'), card => card.dataset.matchId));
+  render(names.has(selectedLeague) ? selectedLeague : '');
+  for (const card of fixtures.querySelectorAll('details')) {
+   if (openIds.has(card.dataset.matchId)) card.open = true;
+  }
   if(!rows.length) status.textContent = 'Bu tarih için bültende maç bulunamadı.';
- } catch(error) {
-  if(current === request) status.textContent = error.message;
+ }
+
+ const primary = get(url + '&view=primary', {signal:controller.signal}).then(data => {
+  if (current !== request || fullApplied || !data.matches.length) return;
+  showMatches(data);
+  status.textContent += ' · Diğer kaynaklar yükleniyor…';
+ }).catch(() => {});
+ try {
+  const data = await get(url);
+  if (current !== request) return;
+  fullApplied = true;
+  showMatches(data);
+ } catch (error) {
+  await primary;
+  if (current === request) status.textContent = rows.length
+   ? rows.length + ' maç · Diğer kaynaklar yüklenemedi.'
+   : error.message;
+ } finally {
+  controller.abort();
  }
 }
 document.getElementById('signOut').addEventListener('click', async () => {

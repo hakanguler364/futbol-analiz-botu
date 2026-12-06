@@ -788,7 +788,7 @@ def iddaa_fixture_key(home, away):
     return iddaa_team_key(home), iddaa_team_key(away)
 
 
-def iddaa_daily_bulletin(day):
+def iddaa_daily_bulletin(day, *, primary_only=False):
     bulletin_error = None
     try:
         rows = iddaa_fixtures(day)
@@ -796,14 +796,15 @@ def iddaa_daily_bulletin(day):
         bulletin_error = exc
         rows = []
         print(f"IDDAA_BULLETIN_ERROR {type(exc).__name__}", flush=True)
-    if rows:
-        with IDDAA_LOCK:
-            # Keep rows already shown to clients while the active feed rotates.
+    with IDDAA_LOCK:
+        if rows:
             IDDAA_BULLETIN_ROWS.setdefault(day, {}).update(
-                (row['id'], row.copy()) for row in rows
+                (row["id"], row.copy()) for row in rows
             )
             for expired in sorted(IDDAA_BULLETIN_ROWS)[:-7]:
                 del IDDAA_BULLETIN_ROWS[expired]
+        # The active feed drops older fixtures. Keep this day's known fixtures visible.
+        rows = [row.copy() for row in IDDAA_BULLETIN_ROWS.get(day, {}).values()]
     unique_rows = {}
     for row in rows:
         teams = iddaa_fixture_key(row["home"], row["away"])
@@ -815,6 +816,10 @@ def iddaa_daily_bulletin(day):
         ):
             unique_rows[key] = row
     rows = list(unique_rows.values())
+    if primary_only:
+        if bulletin_error and not rows:
+            raise bulletin_error
+        return sorted(rows, key=lambda row: fixture_kickoff(row["kickoff"]))
 
     active = {}
     league_ids = {}
@@ -825,7 +830,7 @@ def iddaa_daily_bulletin(day):
         fixtures, _ = matches(day)
     except (OSError, ValueError, RuntimeError) as exc:
         print(f"IDDAA_DAILY_FIXTURES_ERROR {type(exc).__name__}", flush=True)
-        if bulletin_error:
+        if bulletin_error and not rows:
             raise bulletin_error from exc
         return rows
     for match in fixtures:
@@ -2751,7 +2756,8 @@ class Handler(AccessHandler, http.server.BaseHTTPRequestHandler):
                 return
             if path == "/api/iddaa":
                 day = valid_date(urllib.parse.parse_qs(parsed.query).get("date", [istanbul_today().isoformat()])[0])
-                self.send({"matches": iddaa_daily_bulletin(day)})
+                primary_only = urllib.parse.parse_qs(parsed.query).get("view") == ["primary"]
+                self.send({"matches": iddaa_daily_bulletin(day, primary_only=primary_only)})
                 return
             if path.startswith("/api/iddaa-score/"):
                 day = valid_date(urllib.parse.parse_qs(parsed.query).get("date", [""])[0])
