@@ -397,7 +397,7 @@ def fetch_matches(date, league_filter, *, max_age):
                     "id": -uid, "utcDate": kickoff.isoformat(), "competition": {"name": name},
                     "homeTeam": {"name": fields["CX"], "id": None, "soccerway_id": fields.get("PX")},
                     "awayTeam": {"name": fields["AF"], "id": None, "soccerway_id": fields.get("PY")},
-                    "source": "Soccerway", "espn_league": league,
+                    "source": "Soccerway", "espn_league": league, "completed": fields.get("AB") == "3",
                     "verified_scores": {"full": score_pair(fields.get("AG"), fields.get("AH"))}
                     if fields.get("AB") == "3" else {},
                 })
@@ -417,7 +417,7 @@ def fetch_matches(date, league_filter, *, max_age):
                 ]
                 found.append({
                     "id": -uid, "utcDate": kickoff.isoformat(), "competition": {"name": "Almanya 3. Liga"},
-                    "homeTeam": teams[0], "awayTeam": teams[1], "source": "OpenLigaDB", "espn_league": league, "verified_scores": openliga_result(event),
+                    "homeTeam": teams[0], "awayTeam": teams[1], "source": "OpenLigaDB", "espn_league": league, "verified_scores": openliga_result(event), "completed": bool(event.get("matchIsFinished")),
                 })
             return found
         def fetch_day(day):
@@ -458,7 +458,7 @@ def fetch_matches(date, league_filter, *, max_age):
                 if not home or not away:
                     continue
                 uid = int.from_bytes(hashlib.sha256((league+str(event.get("id"))).encode()).digest()[:7], "big")
-                found.append({"id": -uid, "utcDate": kickoff, "competition": {"name": (data.get("leagues") or [{}])[0].get("name", league)}, "homeTeam": {"name": home.get("team", {}).get("displayName", "?"), "id": None, "crest": ((home.get("team", {}).get("logos") or [{}])[0].get("href"))}, "awayTeam": {"name": away.get("team", {}).get("displayName", "?"), "id": None, "crest": ((away.get("team", {}).get("logos") or [{}])[0].get("href"))}, "source": "ESPN", "espn_league": league, "verified_scores": espn_result(event, home, away), "espn_event_id": event.get("id"), "home_espn_id": home.get("team", {}).get("id"), "away_espn_id": away.get("team", {}).get("id")})
+                found.append({"id": -uid, "utcDate": kickoff, "competition": {"name": (data.get("leagues") or [{}])[0].get("name", league)}, "homeTeam": {"name": home.get("team", {}).get("displayName", "?"), "id": None, "crest": ((home.get("team", {}).get("logos") or [{}])[0].get("href"))}, "awayTeam": {"name": away.get("team", {}).get("displayName", "?"), "id": None, "crest": ((away.get("team", {}).get("logos") or [{}])[0].get("href"))}, "source": "ESPN", "espn_league": league, "verified_scores": espn_result(event, home, away), "completed": bool(((event.get("status") or {}).get("type") or {}).get("completed")), "espn_event_id": event.get("id"), "home_espn_id": home.get("team", {}).get("id"), "away_espn_id": away.get("team", {}).get("id")})
 
             return found
         with concurrent.futures.ThreadPoolExecutor(max_workers=2) as day_pool:
@@ -490,7 +490,7 @@ def fetch_matches(date, league_filter, *, max_age):
             uid = int.from_bytes(hashlib.sha256(("sportsdb"+str(event.get("idEvent"))).encode()).digest()[:7], "big")
             status = str(event.get("strStatus") or "").strip().casefold()
             scores = {"full": score_pair(event.get("intHomeScore"), event.get("intAwayScore"))} if status in {"match finished", "ft", "full time"} else {}
-            out.append({"verified_scores": scores, "id": -uid, "utcDate": kickoff, "competition": {"name": event.get("strLeague") or "Other"}, "homeTeam": {"name": home, "id": None, "crest": event.get("strHomeTeamBadge")}, "awayTeam": {"name": away, "id": None, "crest": event.get("strAwayTeamBadge")}, "source": "TheSportsDB", "sportsdb_event_id": event.get("idEvent")})
+            out.append({"verified_scores": scores, "completed": "full" in scores, "id": -uid, "utcDate": kickoff, "competition": {"name": event.get("strLeague") or "Other"}, "homeTeam": {"name": home, "id": None, "crest": event.get("strHomeTeamBadge")}, "awayTeam": {"name": away, "id": None, "crest": event.get("strAwayTeamBadge")}, "source": "TheSportsDB", "sportsdb_event_id": event.get("idEvent")})
         return out
     try:
         # Keep the independent feed available for a specifically selected Turkish league.
@@ -648,6 +648,7 @@ def fetch_matches(date, league_filter, *, max_age):
             primary, secondary = (m, old) if fixture_quality(m) > fixture_quality(old) else (old, m)
             ids = {*old.get("fixture_aliases", []), *m.get("fixture_aliases", []), old["id"], m["id"]}
             primary["fixture_aliases"] = sorted(ids - {primary["id"]})
+            primary["completed"] = any(item.get("completed") or item.get("status") == "FINISHED" for item in (primary, secondary))
             primary["merged_scores"] = merge_final_scores(final_scores(primary), final_scores(secondary))
             merged[found] = primary
     items = list(merged.values())
