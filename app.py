@@ -365,13 +365,19 @@ def soccerway_recent(match, side):
     return summarize_team_games(rows, side)
 
 
-def matches(date, league_filter=None, *, max_age=300):
+def matches(date, league_filter=None, *, max_age=None):
     date = valid_date(date)
     if league_filter and league_filter not in ESPN_LEAGUES:
         raise ValueError("Gecersiz lig secimi")
     key = (date, league_filter)
     # A cold fixture scan is shared by the list and the result panels.
     with MATCH_FETCH_LOCKS.setdefault(key, Lock()):
+        if max_age is None:
+            cached = MATCH_CACHE.get(date + ':' + (league_filter or 'all'))
+            is_archive = date < istanbul_today().isoformat()
+            # Reopening past fixtures should reuse a scan that returned real matches.
+            # Empty scans and explicit score refreshes retain their shorter retry interval.
+            max_age = 1800 if is_archive and cached and cached["matches"] else 300
         return fetch_matches(date, league_filter, max_age=max_age)
 
 
