@@ -127,7 +127,7 @@ function matchesBulletinTime(row) {
 }
 
 function pendingAnalyses() {
- return rows.filter(row => matchesBulletinTime(row) && !Array.isArray(row.score) &&
+ return rows.filter(row => matchesBulletinTime(row) &&
   supportsBatchAnalysis(row) && !readyViews.has(row.id));
 }
 
@@ -191,7 +191,7 @@ loadPending.addEventListener('click', async () => {
    const batch = pending.slice(offset, offset + batchSize);
    for (const row of batch) {
     if (cache !== results) break;
-    if (!matchesBulletinTime(row) || Array.isArray(row.score)) continue;
+    if (!matchesBulletinTime(row)) continue;
     drawHighScores('Yükleniyor · ' + timeFormat.format(new Date(row.kickoff)) + ' · ' + row.home + ' – ' + row.away);
     try {
      await requestAnalysis(row, date, cache);
