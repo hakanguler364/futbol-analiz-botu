@@ -218,6 +218,11 @@ loadPending.addEventListener('click', async () => {
 async function get(url, options) {
  const response = await fetch(url, options);
  if(response.status === 401) { clearSummaries(); location.reload(); throw new Error("Oturum sona erdi."); }
+ if (!response.ok && !response.headers.get('content-type')?.includes('application/json')) {
+  const error = new Error('Sunucu analiz isteğini tamamlayamadı (HTTP ' + response.status + ').');
+  error.httpStatus = response.status;
+  throw error;
+ }
  const data = await response.json();
  if (!response.ok) {
   const error = new Error(data.error || 'İstek tamamlanamadı.');
@@ -355,9 +360,16 @@ function render(selected) {
    try {
     const view = await pending;
     if (!view.hasAnalysisData) show(view);
-   } catch {
+   } catch (error) {
     cache.delete(row.id);
     showBulletinCard();
+    const message = document.createElement('p');
+    message.textContent = error.matchUnverified
+     ? 'Maç analiz kaynağıyla doğrulanamadı.'
+     : error.httpStatus
+      ? 'Analiz yüklenemedi (HTTP ' + error.httpStatus + ').'
+      : 'Analiz isteğinin yanıtı alınamadı.';
+    output.prepend(message);
    } finally {
     button.disabled = bulkRunning;
     button.textContent = 'Verileri yükle';
