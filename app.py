@@ -2137,6 +2137,60 @@ def analyze(match):
         return analyze_uncached(match)
 
 
+IDDAA_ANALYSIS_LOCK = Lock()
+IDDAA_ANALYSIS_RUNNING = set()
+IDDAA_ANALYSIS_RESULTS = {}
+
+
+def bulletin_analysis_match(day, raw_id, mid):
+    if raw_id.startswith("daily:"):
+        fixtures, _ = matches(day)
+        return next((row for row in fixtures if row["id"] == mid), None)
+    return iddaa_analysis_match(day, mid, allow_bulletin_history=True)
+
+
+def build_analysis_output(match):
+    output = dict(analyze(match))
+    output["data_complete"] = complete_match_data(output)
+    output["standings"] = team_standings(match)
+    return output
+
+
+def load_iddaa_analysis(key, mid):
+    try:
+        match = bulletin_analysis_match(*key, mid)
+        if match:
+            output = build_analysis_output(match)
+            result = (match, output, 200)
+        else:
+            result = (None, {"error": "Maç analiz kaynaklarıyla güvenli biçimde eşleştirilemedi.",
+                             "match_unverified": True}, 404)
+    except Exception as exc:
+        print(f"IDDAA_ANALYSIS_ERROR {type(exc).__name__}", flush=True)
+        result = (None, {"error": "Analiz kaynağı yanıt vermedi. Yeniden deneyin."}, 502)
+    with IDDAA_ANALYSIS_LOCK:
+        IDDAA_ANALYSIS_RESULTS[key] = (time.monotonic() + (300 if result[2] == 200 else 15), result)
+        IDDAA_ANALYSIS_RUNNING.discard(key)
+
+
+def iddaa_analysis_status(day, raw_id, mid):
+    key = (day, raw_id)
+    with IDDAA_ANALYSIS_LOCK:
+        now = time.monotonic()
+        for expired in [job for job, (until, _) in IDDAA_ANALYSIS_RESULTS.items() if until <= now]:
+            del IDDAA_ANALYSIS_RESULTS[expired]
+        if key in IDDAA_ANALYSIS_RESULTS:
+            return IDDAA_ANALYSIS_RESULTS[key][1]
+        if key not in IDDAA_ANALYSIS_RUNNING and len(IDDAA_ANALYSIS_RUNNING) < 2:
+            IDDAA_ANALYSIS_RUNNING.add(key)
+            try:
+                Thread(target=load_iddaa_analysis, args=(key, mid), daemon=True).start()
+            except RuntimeError:
+                IDDAA_ANALYSIS_RUNNING.discard(key)
+                raise
+        return None, {"pending": True}, 202
+
+
 def analyze_uncached(match):
     home, away = match["homeTeam"], match["awayTeam"]
     output = {
@@ -2824,16 +2878,21 @@ class Handler(AccessHandler, http.server.BaseHTTPRequestHandler):
                 scores = final_scores(match) if match else {}
                 self.send({"score": scores.get("full"), "half": scores.get("half")})
                 return
-            if path.startswith("/api/analyze/"):
+            polling_analysis = path.startswith("/api/iddaa-analysis-status/")
+            if path.startswith("/api/analyze/") or polling_analysis:
                 raw_id = urllib.parse.unquote(path.rsplit("/", 1)[1])
                 mid = int(raw_id.removeprefix("daily:"))
-                if path.startswith("/api/analyze/iddaa/"):
-                    day = valid_date(urllib.parse.parse_qs(parsed.query).get("date", [""])[0])
-                    if raw_id.startswith("daily:"):
-                        fixtures, _ = matches(day)
-                        match = next((row for row in fixtures if row["id"] == mid), None)
+                output = None
+                if path.startswith("/api/analyze/iddaa/") or polling_analysis:
+                    query = urllib.parse.parse_qs(parsed.query)
+                    day = valid_date(query.get("date", [""])[0])
+                    if polling_analysis or query.get("background") == ["1"]:
+                        match, output, status = iddaa_analysis_status(day, raw_id, mid)
+                        if status != 200:
+                            self.send(output, status)
+                            return
                     else:
-                        match = iddaa_analysis_match(day, mid, allow_bulletin_history=True)
+                        match = bulletin_analysis_match(day, raw_id, mid)
                     if not match:
                         self.send({"error": "Maç analiz kaynaklarıyla güvenli biçimde eşleştirilemedi.",
                                    "match_unverified": True}, 404)
@@ -2850,9 +2909,8 @@ class Handler(AccessHandler, http.server.BaseHTTPRequestHandler):
                     if not match:
                         self.send({"error": "Mac bulunamadi"}, 404)
                         return
-                output = dict(analyze(match))
-                output["data_complete"] = complete_match_data(output)
-                output["standings"] = team_standings(match)
+                if output is None:
+                    output = build_analysis_output(match)
                 CACHE[mid] = output
                 if self.membership_path and not match.get("bulletin_history_only"):
                     try:
