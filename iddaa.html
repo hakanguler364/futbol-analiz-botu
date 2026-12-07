@@ -94,6 +94,7 @@ let request = 0;
 let rows = [];
 let results = new Map();
 let readyViews = new Map();
+let partialViews = new Map();
 const visibleCards = new Map();
 let analysisQueue = Promise.resolve();
 const storagePrefix = 'futbol-ready-v1:';
@@ -165,9 +166,16 @@ function requestAnalysis(row, date, cache) {
  })
   .then(data => {
    const view = data.view || analysisView(data, enabledPanels);
-   if (date === day.value && cache === results && view.hasAnalysisData) {
-    readyViews.set(row.id, view);
+   if (date === day.value && cache === results) {
+    if (view.hasAnalysisData) {
+     readyViews.set(row.id, view);
+     partialViews.delete(row.id);
+    } else {
+     partialViews.set(row.id, view);
+    }
     visibleCards.get(row.id)?.(view);
+   }
+   if (date === day.value && cache === results && view.hasAnalysisData) {
     summaries[row.id] = Object.keys(labels).filter(market =>
      view.marketReady?.[market] && Number.isFinite(view.scores?.[market]) && view.scores[market] >= 80
     ).map(market => ({market, score:Math.round(view.scores[market])}));
@@ -357,9 +365,13 @@ function render(selected) {
    ready.hidden = false;
    button.hidden = true;
   }
-  visibleCards.set(row.id, showReady);
+  visibleCards.set(row.id, view => {
+   if (view.hasAnalysisData) showReady(view);
+   else show(view);
+  });
   button.disabled = bulkRunning;
   if (readyViews.has(row.id)) showReady(readyViews.get(row.id));
+  else if (partialViews.has(row.id)) show(partialViews.get(row.id));
   else showBulletinCard();
   button.addEventListener('click', async () => {
    if (bulkRunning) return;
@@ -392,6 +404,7 @@ async function load() {
  const current = ++request;
  results = new Map();
  readyViews = new Map();
+ partialViews = new Map();
  visibleCards.clear();
  rows = [];
  summaries = {};
