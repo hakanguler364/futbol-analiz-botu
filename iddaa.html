@@ -150,9 +150,18 @@ function drawHighScores(message = '') {
 
 function requestAnalysis(row, date, cache) {
  if (cache.has(row.id)) return cache.get(row.id);
- const pending = analysisQueue.then(() => {
+ const pending = analysisQueue.then(async () => {
   if (cache !== results) throw new Error('Bülten tarihi değişti.');
-  return get('/api/analyze/iddaa/' + encodeURIComponent(row.id) + '?date=' + encodeURIComponent(date));
+  const query = encodeURIComponent(row.id) + '?date=' + encodeURIComponent(date);
+  const deadline = Date.now() + 10 * 60 * 1000;
+  let data = await get('/api/analyze/iddaa/' + query + '&background=1');
+  while (data.pending) {
+   if (Date.now() >= deadline) throw new Error('Analiz kaynakları zamanında yanıt vermedi.');
+   await new Promise(resolve => setTimeout(resolve, 5000));
+   if (cache !== results) throw new Error('Bülten tarihi değişti.');
+   data = await get('/api/iddaa-analysis-status/' + query);
+  }
+  return data;
  })
   .then(data => {
    const view = data.view || analysisView(data, enabledPanels);
