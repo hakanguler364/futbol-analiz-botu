@@ -96,7 +96,6 @@ let results = new Map();
 let readyViews = new Map();
 let partialViews = new Map();
 const visibleCards = new Map();
-let analysisQueue = Promise.resolve();
 const storagePrefix = 'futbol-ready-v1:';
 const highStatus = document.getElementById('highStatus');
 const highScores = document.getElementById('highScores');
@@ -151,7 +150,7 @@ function drawHighScores(message = '') {
 
 function requestAnalysis(row, date, cache) {
  if (cache.has(row.id)) return cache.get(row.id);
- const pending = analysisQueue.then(async () => {
+ const pending = Promise.resolve().then(async () => {
   if (cache !== results) throw new Error('Bülten tarihi değişti.');
   const query = encodeURIComponent(row.id) + '?date=' + encodeURIComponent(date);
   const deadline = Date.now() + 10 * 60 * 1000;
@@ -189,7 +188,6 @@ function requestAnalysis(row, date, cache) {
    throw error;
   });
  cache.set(row.id, pending);
- analysisQueue = pending.catch(() => {});
  return pending;
 }
 
@@ -200,30 +198,31 @@ loadPending.addEventListener('click', async () => {
  const date = day.value;
  const cache = results;
  const pending = pendingAnalyses();
- const batchSize = 5;
+ let offset = 0;
  let failures = 0;
  let stopped = false;
- try {
-  for (let offset = 0; offset < pending.length && cache === results && !stopped; offset += batchSize) {
-   const batch = pending.slice(offset, offset + batchSize);
-   for (const row of batch) {
-    if (cache !== results) break;
-    if (!matchesBulletinTime(row)) continue;
-    drawHighScores('Yükleniyor · ' + timeFormat.format(new Date(row.kickoff)) + ' · ' + row.home + ' – ' + row.away);
-    try {
-     await requestAnalysis(row, date, cache);
-    } catch (error) {
-     failures += 1;
-     if (!error.httpStatus || error.httpStatus === 429 || error.httpStatus >= 500) {
-      stopped = true;
-      break;
-     }
-    }
+ const active = new Map();
+ async function loadNext() {
+  while (!stopped && cache === results && offset < pending.length) {
+   const row = pending[offset++];
+   if (!matchesBulletinTime(row)) continue;
+   active.set(row.id, row.home + ' – ' + row.away);
+   drawHighScores('Yükleniyor · ' + [...active.values()].join(' | '));
+   try {
+    await requestAnalysis(row, date, cache);
+   } catch (error) {
+    failures += 1;
+    if (!error.httpStatus || error.httpStatus === 429 || error.httpStatus >= 500) stopped = true;
+   } finally {
+    active.delete(row.id);
    }
-   if (!stopped && cache === results && offset + batchSize < pending.length) {
+   if (!stopped && cache === results && offset < pending.length) {
     await new Promise(resolve => setTimeout(resolve, 1000));
    }
   }
+ }
+ try {
+  await Promise.all([loadNext(), loadNext()]);
  } finally {
   bulkRunning = false;
   fixtures.querySelectorAll(".load-match").forEach(button => { button.disabled = false; });
