@@ -864,6 +864,44 @@ def iddaa_daily_bulletin(day, *, primary_only=False):
     return sorted(rows, key=lambda row: fixture_kickoff(row["kickoff"]))
 
 
+IDDAA_ARCHIVE_LOCK = Lock()
+IDDAA_ARCHIVE_RESULTS = {}
+IDDAA_ARCHIVE_RUNNING = None
+
+
+def load_iddaa_archive(day):
+    global IDDAA_ARCHIVE_RUNNING
+    try:
+        result = {"matches": iddaa_daily_bulletin(day)}
+        ttl = 1800 if result["matches"] else 20
+    except Exception as exc:
+        print(f"IDDAA_ARCHIVE_ERROR {day} {type(exc).__name__}", flush=True)
+        result = {"error": "Geçmiş maç kaynakları şu anda yanıt vermiyor. Yeniden deneyin."}
+        ttl = 20
+    with IDDAA_ARCHIVE_LOCK:
+        IDDAA_ARCHIVE_RESULTS[day] = (time.monotonic() + ttl, result)
+        IDDAA_ARCHIVE_RUNNING = None
+
+
+def iddaa_archive_status(day):
+    global IDDAA_ARCHIVE_RUNNING
+    with IDDAA_ARCHIVE_LOCK:
+        now = time.monotonic()
+        for expired in [key for key, (until, _) in IDDAA_ARCHIVE_RESULTS.items() if until <= now]:
+            del IDDAA_ARCHIVE_RESULTS[expired]
+        if day in IDDAA_ARCHIVE_RESULTS:
+            result = IDDAA_ARCHIVE_RESULTS[day][1]
+            return result, 502 if "error" in result else 200
+        if IDDAA_ARCHIVE_RUNNING is None:
+            IDDAA_ARCHIVE_RUNNING = day
+            try:
+                Thread(target=load_iddaa_archive, args=(day,), daemon=True).start()
+            except RuntimeError:
+                IDDAA_ARCHIVE_RUNNING = None
+                raise
+        return {"pending": True}, 202
+
+
 def iddaa_close_team_name(expected, candidate):
     from difflib import SequenceMatcher
 
@@ -2761,9 +2799,14 @@ class Handler(AccessHandler, http.server.BaseHTTPRequestHandler):
                            if not items else ""})
                 return
             if path == "/api/iddaa":
-                day = valid_date(urllib.parse.parse_qs(parsed.query).get("date", [istanbul_today().isoformat()])[0])
-                primary_only = urllib.parse.parse_qs(parsed.query).get("view") == ["primary"]
-                self.send({"matches": iddaa_daily_bulletin(day, primary_only=primary_only)})
+                query = urllib.parse.parse_qs(parsed.query)
+                today = istanbul_today().isoformat()
+                day = valid_date(query.get("date", [today])[0])
+                if query.get("view") == ["archive"] and day < today:
+                    payload, status = iddaa_archive_status(day)
+                    self.send(payload, status)
+                else:
+                    self.send({"matches": iddaa_daily_bulletin(day, primary_only=query.get("view") == ["primary"])})
                 return
             if path.startswith("/api/iddaa-score/"):
                 day = valid_date(urllib.parse.parse_qs(parsed.query).get("date", [""])[0])
