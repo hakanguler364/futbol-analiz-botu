@@ -873,7 +873,7 @@ def load_iddaa_archive(day):
     global IDDAA_ARCHIVE_RUNNING
     try:
         result = {"matches": iddaa_daily_bulletin(day)}
-        ttl = 1800 if result["matches"] else 20
+        ttl = (1800 if day < istanbul_today().isoformat() else 300) if result["matches"] else 20
     except Exception as exc:
         print(f"IDDAA_ARCHIVE_ERROR {day} {type(exc).__name__}", flush=True)
         result = {"error": "Geçmiş maç kaynakları şu anda yanıt vermiyor. Yeniden deneyin."}
@@ -2812,7 +2812,7 @@ class Handler(AccessHandler, http.server.BaseHTTPRequestHandler):
                 query = urllib.parse.parse_qs(parsed.query)
                 today = istanbul_today().isoformat()
                 day = valid_date(query.get("date", [today])[0])
-                if query.get("view") == ["archive"] and day < today:
+                if query.get("view") == ["archive"]:
                     payload, status = iddaa_archive_status(day)
                     self.send(payload, status)
                 else:
