@@ -431,12 +431,11 @@ async function load() {
   status.textContent += ' · Diğer kaynaklar yükleniyor…';
  }).catch(() => {});
  try {
-  const historic = day.value < dateFormat.format(new Date());
-  const fullUrl = historic ? url + '&view=archive' : url;
+  const fullUrl = url + '&view=archive';
   const deadline = Date.now() + 12 * 60 * 1000;
   let data = await get(fullUrl, {signal:controller.signal});
   while (data.pending && current === request) {
-   if (Date.now() >= deadline) throw new Error('Geçmiş maç kaynakları zamanında yanıt vermedi. Yeniden deneyin.');
+   if (Date.now() >= deadline) throw new Error('Maç kaynakları zamanında yanıt vermedi. Yeniden deneyin.');
    await new Promise(resolve => setTimeout(resolve, 5000));
    if (current !== request) return;
    data = await get(fullUrl, {signal:controller.signal});
