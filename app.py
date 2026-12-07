@@ -984,8 +984,13 @@ def iddaa_analysis_match(day, mid, *, allow_bulletin_history=False):
     league_key = iddaa_league_key(fixture.get("league"))
     league = league_codes.get(league_key)
     scopes = (league, None) if league in ESPN_LEAGUES else (None,)
-    for scope in scopes:
-        candidates, _ = matches(day, scope)
+    cached_day = MATCH_CACHE.get(day + ":all")
+    max_age = 1800 if day < istanbul_today().isoformat() else 300
+    cached_fixtures = (cached_day["matches"]
+                       if cached_day and time.time() - cached_day["time"] < max_age else [])
+    lookups = ((None, cached_fixtures), *((scope, None) for scope in scopes))
+    for scope, cached_candidates in lookups:
+        candidates = cached_candidates if cached_candidates is not None else matches(day, scope)[0]
         verified = {}
         close_matches = {}
         for match in candidates:
@@ -1010,12 +1015,17 @@ def iddaa_analysis_match(day, mid, *, allow_bulletin_history=False):
             exact = [bool(wanted) and wanted in variants for wanted, variants in zip(expected, names)]
             if all(exact):
                 verified[match["id"]] = match
-            elif league and match.get("espn_league") == league and difference <= 300 and sum(exact) == 1:
+            elif (cached_candidates is None and league and match.get("espn_league") == league
+                  and difference <= 300 and sum(exact) == 1):
                 side = exact.index(False)
                 if any(iddaa_close_team_name(expected[side], variant) for variant in names[side]):
                     close_matches[match["id"]] = match
+        if len(verified) == 1:
+            return next(iter(verified.values()))
+        if cached_candidates is not None:
+            continue
         if verified:
-            return next(iter(verified.values())) if len(verified) == 1 else None
+            return None
         if close_matches:
             return next(iter(close_matches.values())) if len(close_matches) == 1 else None
     if allow_bulletin_history and league and all(expected) and expected[0] != expected[1]:
