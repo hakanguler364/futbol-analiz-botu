@@ -66,6 +66,8 @@ const leagueProgress = document.getElementById('leagueProgress');
 let leagueRunning = false;
 let singleRunning = 0;
 const unverifiedMatches = new Set();
+const timedOutMatches = new Set();
+const leagueMatchTimeout = 90_000;
 const timeFormat = new Intl.DateTimeFormat('tr-TR',{timeZone:'Europe/Istanbul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const dateFormat = new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Istanbul',year:'numeric',month:'2-digit',day:'2-digit'});
 function turkishLeagueName(name) {
@@ -141,7 +143,7 @@ loadLeague.addEventListener('click', async () => {
  const cache = results;
  const league = selectedLeague;
  const pending = leagueCandidates();
- let processed = 0, ready = 0, partial = 0, skipped = 0;
+ let processed = 0, ready = 0, partial = 0, skipped = 0, timedOut = 0;
  let pausedMatch = '';
  leagueRunning = true;
  updateLeagueButton();
@@ -153,12 +155,21 @@ loadLeague.addEventListener('click', async () => {
    leagueProgress.textContent = (processed + 1) + '/' + pending.length +
     ' yükleniyor · ' + row.home + ' – ' + row.away;
    try {
-    const view = await requestAnalysis(row, date, cache);
+    const view = await requestAnalysis(row, date, cache, leagueMatchTimeout);
     unverifiedMatches.delete(row.id);
     if (view.hasAnalysisData) ready++;
     else partial++;
    } catch (error) {
     if (cache !== results) break;
+    if (error.analysisTimeout) {
+     timedOutMatches.add(row.id);
+     fixtures.querySelectorAll('details[data-match-id]').forEach(card => {
+      if (card.dataset.matchId === String(row.id)) card.querySelector('.match-timeout').hidden = false;
+     });
+     timedOut++;
+     processed++;
+     continue;
+    }
     if (!error.matchUnverified) {
      pausedMatch = row.home + ' – ' + row.away;
      break;
@@ -177,7 +188,7 @@ loadLeague.addEventListener('click', async () => {
   if (cache === results && league === selectedLeague) {
    leagueProgress.textContent = (pausedMatch ? 'Yükleme durakladı: ' + pausedMatch + ' · ' : '') +
     processed + '/' + pending.length + ' işlendi · ' + ready + ' analiz geldi · ' +
-    partial + ' yetersiz veri · ' + skipped + ' kaynakta doğrulanamadı';
+    partial + ' yetersiz veri · ' + skipped + ' kaynakta doğrulanamadı · ' + timedOut + ' zaman aşımı';
   }
   updateLeagueButton();
  }
@@ -197,20 +208,30 @@ function drawHighScores() {
  }
 }
 
-function requestAnalysis(row, date, cache) {
+function requestAnalysis(row, date, cache, timeout = 10 * 60 * 1000) {
  if (cache.has(row.id)) return cache.get(row.id);
  const pending = Promise.resolve().then(async () => {
   if (cache !== results) throw new Error('Bülten tarihi değişti.');
   const query = encodeURIComponent(row.id) + '?date=' + encodeURIComponent(date);
-  const deadline = Date.now() + 10 * 60 * 1000;
-  let data = await get('/api/analyze/iddaa/' + query + '&background=1');
-  while (data.pending) {
-   if (Date.now() >= deadline) throw new Error('Analiz kaynakları zamanında yanıt vermedi.');
-   await new Promise(resolve => setTimeout(resolve, 5000));
-   if (cache !== results) throw new Error('Bülten tarihi değişti.');
-   data = await get('/api/iddaa-analysis-status/' + query);
+  const controller = new AbortController();
+  const signal = controller.signal;
+  const timer = setTimeout(() => controller.abort(), timeout);
+  try {
+   let data = await get('/api/analyze/iddaa/' + query + '&background=1', {signal});
+   while (data.pending) {
+    await new Promise(resolve => setTimeout(resolve, 5000));
+    if (cache !== results) throw new Error('Bülten tarihi değişti.');
+    data = await get('/api/iddaa-analysis-status/' + query, {signal});
+   }
+   return data;
+  } catch (error) {
+   if (!signal.aborted) throw error;
+   const timeoutError = new Error('Analiz zaman aşımına uğradı.');
+   timeoutError.analysisTimeout = true;
+   throw timeoutError;
+  } finally {
+   clearTimeout(timer);
   }
-  return data;
  })
   .then(data => {
    const view = data.view || analysisView(data, enabledPanels);
@@ -289,7 +310,11 @@ function render(selected) {
   unverified.className = 'match-unverified';
   unverified.textContent = 'Kaynakta doğrulanamadı';
   unverified.hidden = !unverifiedMatches.has(row.id);
-  label.append(line, unverified);
+  const timedOut = document.createElement('small');
+  timedOut.className = 'match-timeout';
+  timedOut.textContent = 'Zaman aşımı · Tekrar denenebilir';
+  timedOut.hidden = !timedOutMatches.has(row.id);
+  label.append(line, unverified, timedOut);
   line.append(kickoff, teams, ready, rowScore);
   rowScore.setAttribute('aria-live', 'polite');
   function showScore(finalScore, half) {
@@ -383,6 +408,8 @@ function render(selected) {
   visibleCards.set(row.id, view => {
    unverifiedMatches.delete(row.id);
    unverified.hidden = true;
+   timedOutMatches.delete(row.id);
+   timedOut.hidden = true;
    if (view.hasAnalysisData) showReady(view);
    else show(view);
   });
@@ -430,6 +457,7 @@ async function load() {
  readyViews = new Map();
  partialViews = new Map();
  unverifiedMatches.clear();
+ timedOutMatches.clear();
  visibleCards.clear();
  rows = [];
  leagueProgress.textContent = '';
