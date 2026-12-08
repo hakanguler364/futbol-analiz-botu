@@ -105,17 +105,18 @@ let results = new Map();
 let readyViews = new Map();
 let partialViews = new Map();
 const visibleCards = new Map();
-const storagePrefix = 'futbol-ready-v1:';
 const highStatus = document.getElementById('highStatus');
 const highScores = document.getElementById('highScores');
 const labels = {ms1:'MS1',ms0:'MS0',ms2:'MS2',half05:'İlk yarı 0,5 Üst',full25:'90 dk 2,5 Üst'};
 let summaries = {};
-function clearSummaries() {
- try {
-  for (const key of Object.keys(sessionStorage)) {
-   if (key.startsWith(storagePrefix)) sessionStorage.removeItem(key);
-  }
- } catch {}
+const hasMatchData = view => view.hasAnalysisData || view.hasMatchHistory;
+
+function rememberAnalysis(id, view) {
+ readyViews.set(id, view);
+ partialViews.delete(id);
+ summaries[id] = Object.keys(labels).filter(market =>
+  view.marketReady?.[market] && Number.isFinite(view.scores?.[market]) && view.scores[market] >= 80
+ ).map(market => ({market, score:Math.round(view.scores[market])}));
 }
 
 function matchesBulletinTime(row) {
@@ -158,7 +159,7 @@ loadLeague.addEventListener('click', async () => {
    try {
     const view = await requestAnalysis(row, date, cache, leagueMatchTimeout);
     unverifiedMatches.delete(row.id);
-    if (view.hasAnalysisData) ready++;
+    if (hasMatchData(view)) ready++;
     else partial++;
    } catch (error) {
     if (cache !== results) break;
@@ -249,22 +250,12 @@ function requestAnalysis(row, date, cache, timeout = 10 * 60 * 1000) {
   .then(data => {
    const view = data.view || analysisView(data, enabledPanels);
    if (date === day.value && cache === results) {
-    if (view.hasAnalysisData) {
-     readyViews.set(row.id, view);
-     partialViews.delete(row.id);
-    } else {
-     partialViews.set(row.id, view);
-    }
+    if (hasMatchData(view)) rememberAnalysis(row.id, view);
+    else partialViews.set(row.id, view);
     visibleCards.get(row.id)?.(view);
-   }
-   if (date === day.value && cache === results && view.hasAnalysisData) {
-    summaries[row.id] = Object.keys(labels).filter(market =>
-     view.marketReady?.[market] && Number.isFinite(view.scores?.[market]) && view.scores[market] >= 80
-    ).map(market => ({market, score:Math.round(view.scores[market])}));
-    try { sessionStorage.setItem(storagePrefix + date, JSON.stringify(summaries)); } catch {}
     drawHighScores();
    }
-   if (!view.hasAnalysisData) cache.delete(row.id);
+   if (!hasMatchData(view)) cache.delete(row.id);
    return view;
   }).catch(error => {
    cache.delete(row.id);
@@ -276,7 +267,7 @@ function requestAnalysis(row, date, cache, timeout = 10 * 60 * 1000) {
 
 async function get(url, options) {
  const response = await fetch(url, options);
- if (response.status === 401) { clearSummaries(); location.reload(); }
+ if (response.status === 401) { location.reload(); }
  if (!response.ok && !response.headers.get('content-type')?.includes('application/json')) {
   const error = new Error('Sunucu analiz isteğini tamamlayamadı (HTTP ' + response.status + ').');
   error.httpStatus = response.status;
@@ -429,7 +420,7 @@ function render(selected) {
    timedOut.hidden = true;
    failedLeagueMatches.delete(row.id);
    loadError.hidden = true;
-   if (view.hasAnalysisData) showReady(view);
+   if (hasMatchData(view)) showReady(view);
    else show(view);
   });
   if (readyViews.has(row.id)) showReady(readyViews.get(row.id));
@@ -444,7 +435,7 @@ function render(selected) {
    const pending = requestAnalysis(row, date, cache);
    try {
     const view = await pending;
-    if (!view.hasAnalysisData) show(view);
+    if (!hasMatchData(view)) show(view);
    } catch (error) {
     cache.delete(row.id);
     if (error.matchUnverified && cache === results) {
@@ -491,15 +482,23 @@ async function load() {
  const url = '/api/iddaa?date=' + encodeURIComponent(day.value);
  const controller = new AbortController();
  let fullApplied = false;
- try { summaries = JSON.parse(sessionStorage.getItem(storagePrefix + day.value)) || {}; } catch {}
+ const saved = get('/api/iddaa-saved?date=' + encodeURIComponent(day.value), {signal:controller.signal})
+  .then(data => data.analyses).catch(() => null);
 
- function showMatches(data) {
+ function showMatches(data, analyses) {
   const under21 = /(?:^|[^a-z0-9])u[\s-]*21(?:$|[^a-z0-9])/i;
   rows = data.matches.filter(row =>
    !['33472', '33807'].includes(String(row.leagueId)) &&
    ![row.league, row.home, row.away].some(name => under21.test(name || ''))
   );
+  for (const row of rows) {
+   const analysis = analyses?.[row.id];
+   if (readyViews.has(row.id) || !analysis) continue;
+   const view = analysis.view || analysisView(analysis, enabledPanels);
+   if (hasMatchData(view)) rememberAnalysis(row.id, view);
+  }
   drawHighScores();
+  if (!analyses) highStatus.textContent += ' · Kayıtlı analizler açılamadı';
   const names = new Map(rows.map(row => [String(row.leagueId),turkishLeagueName(row.league)]));
   const options = [['','Tümü'], ...Array.from(names).sort((a,b)=>a[1].localeCompare(b[1],'tr'))];
   leagues.replaceChildren();
@@ -521,9 +520,10 @@ async function load() {
   if(!rows.length) status.textContent = 'Bu tarih için bültende maç bulunamadı.';
  }
 
- const primary = get(url + '&view=primary', {signal:controller.signal}).then(data => {
+ const primary = get(url + '&view=primary', {signal:controller.signal}).then(async data => {
+  const analyses = await saved;
   if (current !== request || fullApplied || !data.matches.length) return;
-  showMatches(data);
+  showMatches(data, analyses);
   status.textContent += ' · Diğer kaynaklar yükleniyor…';
  }).catch(() => {});
  try {
@@ -536,9 +536,10 @@ async function load() {
    if (current !== request) return;
    data = await get(fullUrl, {signal:controller.signal});
   }
+  const analyses = await saved;
   if (current !== request) return;
   fullApplied = true;
-  showMatches(data);
+  showMatches(data, analyses);
  } catch (error) {
   await primary;
   if (current === request) status.textContent = rows.length
@@ -551,7 +552,6 @@ async function load() {
 document.getElementById('signOut').addEventListener('click', async () => {
  try {
   await get('/auth/logout', {method:'POST', headers:{'X-Futbol-Request':'1'}});
-  clearSummaries();
   location.replace('/');
  } catch(error) { document.getElementById('accountMessage').textContent = error.message; }
 });

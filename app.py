@@ -2160,9 +2160,8 @@ def saved_iddaa_analysis(db_path, key):
     with closing(membership.connect(db_path)) as db:
         row = db.execute(
             """SELECT payload FROM iddaa_analysis_archive
-               WHERE match_day=? AND fixture_id=?
-               AND (expires_at IS NULL OR expires_at>?)""",
-            (*key, int(time.time())),
+               WHERE match_day=? AND fixture_id=?""",
+            key,
         ).fetchone()
     return json.loads(row["payload"]) if row else None
 
@@ -2172,7 +2171,6 @@ def save_iddaa_analysis(db_path, key, match, output):
     if not any((sections.get(section) or {}).get("games") for section in
                ("home_last5", "away_last5", "head_to_head_last10")):
         return
-    expires_at = None if output["data_complete"] else int(time.time()) + 6 * 3600
     payload = json.dumps([match, output], ensure_ascii=False, separators=(",", ":"))
     with closing(membership.connect(db_path)) as db, db:
         db.execute(
@@ -2180,18 +2178,13 @@ def save_iddaa_analysis(db_path, key, match, output):
                VALUES (?, ?, ?, ?) ON CONFLICT (match_day, fixture_id)
                DO UPDATE SET payload=excluded.payload, expires_at=excluded.expires_at
                WHERE iddaa_analysis_archive.expires_at IS NOT NULL""",
-            (*key, payload, expires_at),
+            (*key, payload, None),
         )
 
 
 def load_iddaa_analysis(key, mid, db_path=None):
     try:
-        saved = None
-        if db_path:
-            try:
-                saved = saved_iddaa_analysis(db_path, key)
-            except Exception as exc:
-                print(f"IDDAA_ARCHIVE_READ_ERROR {type(exc).__name__}", flush=True)
+        saved = saved_iddaa_analysis(db_path, key) if db_path else None
         if saved:
             match, output = saved
             result = (match, output, 200)
@@ -2200,10 +2193,7 @@ def load_iddaa_analysis(key, mid, db_path=None):
             if match:
                 output = build_analysis_output(match)
                 if db_path:
-                    try:
-                        save_iddaa_analysis(db_path, key, match, output)
-                    except Exception as exc:
-                        print(f"IDDAA_ARCHIVE_WRITE_ERROR {type(exc).__name__}", flush=True)
+                    save_iddaa_analysis(db_path, key, match, output)
                 result = (match, output, 200)
             else:
                 result = (None, {"error": "Maç analiz kaynaklarıyla güvenli biçimde eşleştirilemedi.",
@@ -2922,6 +2912,21 @@ class Handler(AccessHandler, http.server.BaseHTTPRequestHandler):
                     self.send(payload, status)
                 else:
                     self.send({"matches": iddaa_daily_bulletin(day, primary_only=query.get("view") == ["primary"])})
+                return
+            if path == "/api/iddaa-saved":
+                day = valid_date(urllib.parse.parse_qs(parsed.query).get("date", [""])[0])
+                analyses = {}
+                if self.membership_path:
+                    with closing(membership.connect(self.membership_path)) as db:
+                        records = db.execute(
+                            "SELECT fixture_id, payload FROM iddaa_analysis_archive WHERE match_day=?", (day,)
+                        ).fetchall()
+                    for record in records:
+                        _, output = json.loads(record["payload"])
+                        if not self.current_member["is_admin"]:
+                            output = subscriber_analysis(output, self.current_panels)
+                        analyses[record["fixture_id"]] = output
+                self.send({"analyses": analyses})
                 return
             if path.startswith("/api/iddaa-score/"):
                 day = valid_date(urllib.parse.parse_qs(parsed.query).get("date", [""])[0])

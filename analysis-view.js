@@ -392,6 +392,7 @@ return {
  standings:r.standings,
  missingData:showMissingDataRibbon,
  hasAnalysisData,
+ hasMatchHistory:[a,b,h].some(section=>section?.count>0),
  ...(all?{counts}:{})
 };
 }
