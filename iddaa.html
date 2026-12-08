@@ -42,6 +42,8 @@ main { width:100%;max-width:none }
 <section aria-labelledby="highTitle">
  <h2 id="highTitle">Tüm ligler · 80 ve üzeri</h2>
  <p id="highStatus" role="status"></p>
+ <button type="button" id="loadLeague" disabled>Seçili ligi analiz et</button>
+ <p id="leagueProgress" role="status"></p>
  <ul id="highScores"></ul>
 </section>
 <div class="bulletin">
@@ -59,6 +61,10 @@ let selectedLeague = '';
 const status = document.getElementById('status');
 const leagues = document.getElementById('leagues');
 const fixtures = document.getElementById('fixtures');
+const loadLeague = document.getElementById('loadLeague');
+const leagueProgress = document.getElementById('leagueProgress');
+let leagueRunning = false;
+let singleRunning = 0;
 const timeFormat = new Intl.DateTimeFormat('tr-TR',{timeZone:'Europe/Istanbul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const dateFormat = new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Istanbul',year:'numeric',month:'2-digit',day:'2-digit'});
 function turkishLeagueName(name) {
@@ -118,7 +124,60 @@ function matchesBulletinTime(row) {
  return (!from || time >= from) && (!to || time <= to);
 }
 
+function leagueCandidates() {
+ if (!selectedLeague) return [];
+ return rows.filter(row => String(row.leagueId) === selectedLeague &&
+  matchesBulletinTime(row) && !readyViews.has(row.id));
+}
+
+function updateLeagueButton() {
+ loadLeague.disabled = leagueRunning || singleRunning > 0 || !leagueCandidates().length;
+}
+
+loadLeague.addEventListener('click', async () => {
+ if (loadLeague.disabled) return;
+ const date = day.value;
+ const cache = results;
+ const league = selectedLeague;
+ const pending = leagueCandidates();
+ let processed = 0, ready = 0, partial = 0, failed = 0;
+ let paused = false;
+ leagueRunning = true;
+ updateLeagueButton();
+ fixtures.querySelectorAll('.load-match').forEach(button => { button.disabled = true; });
+ try {
+  for (const row of pending) {
+   if (cache !== results || league !== selectedLeague) break;
+   if (!matchesBulletinTime(row) || readyViews.has(row.id)) continue;
+   leagueProgress.textContent = (processed + 1) + '/' + pending.length +
+    ' yükleniyor · ' + row.home + ' – ' + row.away;
+   try {
+    const view = await requestAnalysis(row, date, cache);
+    if (view.hasAnalysisData) ready++;
+    else partial++;
+   } catch (error) {
+    failed++;
+    if (!error.matchUnverified && (!error.httpStatus || error.httpStatus === 429 || error.httpStatus >= 500)) {
+     paused = true;
+    }
+   }
+   processed++;
+   if (paused) break;
+  }
+ } finally {
+  leagueRunning = false;
+  fixtures.querySelectorAll('.load-match').forEach(button => { button.disabled = false; });
+  if (cache === results && league === selectedLeague) {
+   leagueProgress.textContent = (paused ? 'Yükleme durakladı · ' : '') +
+    processed + '/' + pending.length + ' işlendi · ' + ready + ' analiz geldi · ' +
+    partial + ' yetersiz veri · ' + failed + ' başarısız';
+  }
+  updateLeagueButton();
+ }
+});
+
 function drawHighScores() {
+ updateLeagueButton();
  const ready = rows.filter(row => matchesBulletinTime(row) && Object.hasOwn(summaries, row.id));
  const picks = ready.flatMap(row => summaries[row.id].map(({market, score}) => ({row, market, score})));
  highStatus.textContent = readyViews.size + ' analiz yüklendi · ' + picks.length + ' uygun tahmin';
@@ -192,7 +251,9 @@ async function get(url, options) {
  return data;
 }
 function render(selected) {
+ if (selectedLeague !== selected) leagueProgress.textContent = '';
  selectedLeague = selected;
+ updateLeagueButton();
  for(const button of leagues.children) button.setAttribute('aria-pressed', String(button.dataset.league === selected));
  fixtures.replaceChildren();
  visibleCards.clear();
@@ -249,6 +310,7 @@ function render(selected) {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'load-match';
+  button.disabled = leagueRunning;
   button.textContent = 'Verileri yükle';
   const output = document.createElement('div');
   output.setAttribute('aria-live','polite');
@@ -315,6 +377,9 @@ function render(selected) {
   else if (partialViews.has(row.id)) show(partialViews.get(row.id));
   else showBulletinCard();
   button.addEventListener('click', async () => {
+   if (leagueRunning) return;
+   singleRunning++;
+   updateLeagueButton();
    button.disabled = true;
    button.textContent = 'Maç verileri yükleniyor…';
    const pending = requestAnalysis(row, date, cache);
@@ -332,6 +397,8 @@ function render(selected) {
       : 'Analiz isteğinin yanıtı alınamadı.';
     output.prepend(message);
    } finally {
+    singleRunning--;
+    updateLeagueButton();
     button.disabled = false;
     button.textContent = 'Verileri yükle';
    }
@@ -347,6 +414,8 @@ async function load() {
  partialViews = new Map();
  visibleCards.clear();
  rows = [];
+ leagueProgress.textContent = '';
+ updateLeagueButton();
  summaries = {};
  highScores.replaceChildren();
  highStatus.textContent = '';
