@@ -2646,13 +2646,27 @@ def subscriber_analysis(output, panels):
 
 
 def saved_match_analyses(db_path, scope, day, fixture_id=None):
-    query = "SELECT fixture_id, analysis FROM saved_match_analyses WHERE scope=? AND match_day=?"
-    params = (scope, day)
+    other_scope = "daily" if scope == "bulletin" else "bulletin"
+    query = """SELECT scope, fixture_id, analysis FROM saved_match_analyses
+               WHERE match_day=? AND (scope=? OR (scope=? AND fixture_id LIKE ?))"""
+    params = (day, scope, other_scope, "daily:%" if scope == "daily" else "%")
     if fixture_id is not None:
-        query += " AND fixture_id=?"
-        params += (fixture_id,)
+        other_id = fixture_id.removeprefix("daily:") if scope == "bulletin" else f"daily:{fixture_id}"
+        if scope == "bulletin" and not fixture_id.startswith("daily:"):
+            query += " AND scope=? AND fixture_id=?"
+            params += (scope, fixture_id)
+        else:
+            query += " AND ((scope=? AND fixture_id=?) OR (scope=? AND fixture_id=?))"
+            params += (scope, fixture_id, other_scope, other_id)
+    query += " ORDER BY CASE WHEN scope=? THEN 1 ELSE 0 END"
     with closing(membership.connect(db_path)) as db:
-        return {row["fixture_id"]: json.loads(row["analysis"]) for row in db.execute(query, params)}
+        saved = {}
+        for row in db.execute(query, (*params, scope)):
+            key = row["fixture_id"]
+            if row["scope"] != scope:
+                key = key.removeprefix("daily:") if scope == "daily" else f"daily:{key}"
+            saved[key] = json.loads(row["analysis"])
+        return saved
 
 
 def save_match_analysis(db_path, scope, day, fixture_id, output):
@@ -2777,9 +2791,12 @@ class Handler(AccessHandler, http.server.BaseHTTPRequestHandler):
                 day = valid_date(urllib.parse.parse_qs(parsed.query).get("date", [istanbul_today().isoformat()])[0])
                 self.send({"matches": iddaa_daily_bulletin(day)})
                 return
-            if path == "/api/iddaa-saved":
+            if path in ("/api/iddaa-saved", "/api/matches-saved"):
                 day = valid_date(urllib.parse.parse_qs(parsed.query).get("date", [""])[0])
-                saved = saved_match_analyses(self.membership_path, "bulletin", day) if self.membership_path else {}
+                scope = "bulletin" if path == "/api/iddaa-saved" else "daily"
+                saved = saved_match_analyses(self.membership_path, scope, day) if self.membership_path else {}
+                if scope == "daily":
+                    CACHE.update({int(key): output for key, output in saved.items()})
                 self.send({"analyses": {key: self.analysis_response(output) for key, output in saved.items()}})
                 return
             if path.startswith("/api/iddaa-score/"):
@@ -2795,65 +2812,73 @@ class Handler(AccessHandler, http.server.BaseHTTPRequestHandler):
                 scope = "bulletin" if bulletin else "daily"
                 default_day = "" if bulletin else istanbul_today().isoformat()
                 day = valid_date(urllib.parse.parse_qs(parsed.query).get("date", [default_day])[0])
-                if self.membership_path:
-                    saved = saved_match_analyses(self.membership_path, scope, day, raw_id).get(raw_id)
-                    if saved is not None:
-                        if not bulletin:
-                            CACHE[mid] = saved
-                        self.send(self.analysis_response(saved))
-                        return
-                if bulletin:
-                    if raw_id.startswith("daily:"):
-                        fixtures, _ = matches(day)
-                        match = next((row for row in fixtures if row["id"] == mid), None)
-                    else:
-                        match = iddaa_analysis_match(day, mid, allow_bulletin_history=True)
-                    if not match:
-                        self.send({"error": "Maç analiz kaynaklarıyla güvenli biçimde eşleştirilemedi.",
-                                   "match_unverified": True}, 404)
-                        return
-                    mid = match["id"]
-                else:
-                    match = MATCH_CACHE.get("by_id", {}).get(mid)
-                    if not match or kickoff_day(match["utcDate"]).isoformat() != day:
-                        items, _ = matches(day)
-                        match = next((m for m in items if m["id"] == mid), None)
-                    if not match or kickoff_day(match["utcDate"]).isoformat() != day:
-                        self.send({"error": "Mac bulunamadi"}, 404)
-                        return
-                output = dict(analyze(match))
-                output["data_complete"] = complete_match_data(output)
-                output["standings"] = team_standings(match)
-                CACHE[mid] = output
-                if self.membership_path and not match.get("bulletin_history_only"):
-                    try:
-                        record_data_audit(self.membership_path, match, output["data_complete"])
-                    except Exception as exc:
-                        print(f"MATCH_DATA_AUDIT_WRITE_ERROR {type(exc).__name__}", flush=True)
-                    try:
-                        archive_system_prediction(self.membership_path, match, output)
-                    except Exception:
-                        print("SYSTEM_PREDICTION_ARCHIVE_ERROR", flush=True)
-                if (self.membership_path and "system" in self.current_panels
-                        and not match.get("bulletin_history_only")):
-                    try:
-                        archive_recommendations(self.membership_path, match, output)
-                    except Exception:
-                        print("RECOMMENDATION_ARCHIVE_ERROR", flush=True)
-                    try:
-                        archive_ms_scores(self.membership_path, match, output)
-                    except Exception:
-                        print("MS_SCORE_ARCHIVE_ERROR", flush=True)
-
-                if self.membership_path and subscriber_analysis(output, [])["view"]["hasAnalysisData"]:
-                    save_match_analysis(self.membership_path, scope, day, raw_id, output)
-                self.send(self.analysis_response(output))
+                lock_id = raw_id if not bulletin or raw_id.startswith("daily:") else f"bulletin:{raw_id}"
+                with MATCH_FETCH_LOCKS.setdefault(("saved-analysis", day, lock_id.removeprefix("daily:")), Lock()):
+                    self.analyze_fixture(scope, day, raw_id, mid)
                 return
             self.send({"error": "Bulunamadi"}, 404)
         except ValueError as exc:
             self.send({"error": str(exc)}, 400)
         except Exception as exc:
             self.send({"error": str(exc)}, 502)
+
+    def analyze_fixture(self, scope, day, raw_id, mid):
+        bulletin = scope == "bulletin"
+        if self.membership_path:
+            saved = saved_match_analyses(self.membership_path, scope, day, raw_id).get(raw_id)
+            if saved is not None:
+                if not bulletin:
+                    CACHE[mid] = saved
+                self.send(dict(self.analysis_response(saved), saved=True))
+                return
+        if bulletin:
+            if raw_id.startswith("daily:"):
+                fixtures, _ = matches(day)
+                match = next((row for row in fixtures if row["id"] == mid), None)
+            else:
+                match = iddaa_analysis_match(day, mid, allow_bulletin_history=True)
+            if not match:
+                self.send({"error": "Maç analiz kaynaklarıyla güvenli biçimde eşleştirilemedi.",
+                           "match_unverified": True}, 404)
+                return
+            mid = match["id"]
+        else:
+            match = MATCH_CACHE.get("by_id", {}).get(mid)
+            if not match or kickoff_day(match["utcDate"]).isoformat() != day:
+                items, _ = matches(day)
+                match = next((m for m in items if m["id"] == mid), None)
+            if not match or kickoff_day(match["utcDate"]).isoformat() != day:
+                self.send({"error": "Mac bulunamadi"}, 404)
+                return
+        output = dict(analyze(match))
+        output["data_complete"] = complete_match_data(output)
+        output["standings"] = team_standings(match)
+        CACHE[mid] = output
+        if self.membership_path and not match.get("bulletin_history_only"):
+            try:
+                record_data_audit(self.membership_path, match, output["data_complete"])
+            except Exception as exc:
+                print(f"MATCH_DATA_AUDIT_WRITE_ERROR {type(exc).__name__}", flush=True)
+            try:
+                archive_system_prediction(self.membership_path, match, output)
+            except Exception:
+                print("SYSTEM_PREDICTION_ARCHIVE_ERROR", flush=True)
+        if (self.membership_path and "system" in self.current_panels
+                and not match.get("bulletin_history_only")):
+            try:
+                archive_recommendations(self.membership_path, match, output)
+            except Exception:
+                print("RECOMMENDATION_ARCHIVE_ERROR", flush=True)
+            try:
+                archive_ms_scores(self.membership_path, match, output)
+            except Exception:
+                print("MS_SCORE_ARCHIVE_ERROR", flush=True)
+
+        if self.membership_path and any(
+                (output["sections"].get(key) or {}).get("count", 0) > 0
+                for key in ("home_last5", "away_last5", "head_to_head_last10")):
+            save_match_analysis(self.membership_path, scope, day, raw_id, output)
+        self.send(self.analysis_response(output))
 
     def do_POST(self):
         if self.membership_gate(urllib.parse.urlparse(self.path).path, "POST"):

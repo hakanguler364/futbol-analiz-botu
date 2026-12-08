@@ -417,6 +417,11 @@ function updateTeamInfo(matches){
  teamInfoRun=runId;
  teamInfoQueue=[];
  for(const match of matches){
+  const standings=results[match.id]?.standings;
+  if(standings){
+   renderTeamInfo(match,{home_rank:standings.home,away_rank:standings.away});
+   continue;
+  }
   const cached=teamInfoCache.get(match.id);
   if(cached && (cached.data || cached.run===runId))renderTeamInfo(match,cached.data);
   else if(!teamInfoInFlight.has(match.id))teamInfoQueue.push(match);
@@ -740,12 +745,12 @@ async function load(){
  }catch(e){el('leagueSummary').textContent='Ligler hazır; maçları getirmek için seçim yapın.';}
 }
 
-async function analyze(match, date, current){
+async function analyze(match, date, current, saved){
  const id=match.id;
  const controller=new AbortController();
  const timeout=setTimeout(()=>controller.abort(),90000);
  try{
-  const response=await api('/api/analyze/'+encodeURIComponent(id)+'?date='+encodeURIComponent(date),{signal:controller.signal});
+  const response=saved || await api('/api/analyze/'+encodeURIComponent(id)+'?date='+encodeURIComponent(date),{signal:controller.signal});
   if(current!==runId)return;
   const view=response.view||analysisView(response,null,null,match);
   results[id]={...view,dataComplete:response.data_complete};
@@ -755,7 +760,9 @@ async function analyze(match, date, current){
    dataCounts[id]={...view.counts,venueH2h:response.sections?.head_to_head_last10?.venue_last5?.count??0,missingScores};
   }
   if(view.missingData||!view.hasAnalysisData){
-   if(response.sections){
+   if(response.view?.hasMatchHistory && view.html){
+    renderedAnalyses[id]='<div class="analysis-grid">'+view.html+'</div>';
+   }else if(response.sections){
     const statsPanels=['goals','averages','h2h','venue','halftime','comparison'].filter(canViewPanel);
     const stats=analysisView(response,statsPanels,null,match).html;
     if(stats)renderedAnalyses[id]='<div class="analysis-grid">'+stats+'</div>';
@@ -784,8 +791,10 @@ async function analyze(match, date, current){
    else if(dataComplete===false)bad++;
    else unavailable++;
    recordLeagueHealth(match,results[id]);
-   update();
-   renderGames();
+   if(!saved){
+    update();
+    renderGames();
+   }
   }
  }
 }
@@ -844,25 +853,29 @@ function pumpAnalyses(){
   }
  }
 }
+const savedAnalyses=api('/api/matches-saved?date='+encodeURIComponent(date),{signal:controller.signal})
+ .then(data=>data.analyses).catch(()=>({}));
 let responses;
 try{
  const requested=leagues.length===el('leagueFilter').options.length?[null]:leagues;
  responses=await Promise.allSettled((requested.length?requested:[null]).map(async league=>{
   const data=await api('/api/matches?date='+encodeURIComponent(date)+(league?'&league='+encodeURIComponent(league):''),{signal:controller.signal});
+  const saved=await savedAnalyses;
   if(current!==runId || !data.matches?.length)return;
   for(const match of data.matches){
    if(eligibleForScan(match,from,to) && (!league || league===match.espn_league))byId.set(match.id,match);
    else if(!eligibleForScan(match,from,to))byId.delete(match.id);
   }
   games=[...byId.values()].sort(compareKickoff);
-  update();
   el('mode').textContent='Maç verileri — '+date;
-  renderGames();
   for(const match of games){
    if(queued.has(match.id))continue;
    queued.add(match.id);
-   queue.push(match);
+   if(Object.hasOwn(saved, match.id)) void analyze(match,date,current,saved[match.id]);
+   else queue.push(match);
   }
+  update();
+  renderGames();
   pumpAnalyses();
  }));
 }finally{clearTimeout(timeout);}

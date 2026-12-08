@@ -154,12 +154,12 @@ function requestAnalysis(row, date, cache) {
  })
   .then(data => {
    const view = data.view || analysisView(data, enabledPanels);
-   if (date === day.value && cache === results && view.hasAnalysisData) {
+   if (date === day.value && cache === results && (view.hasAnalysisData || view.hasMatchHistory)) {
     rememberAnalysis(row.id, view);
     visibleCards.get(row.id)?.(view);
     drawHighScores();
    }
-   if (!view.hasAnalysisData) cache.delete(row.id);
+   if (!(view.hasAnalysisData || view.hasMatchHistory)) cache.delete(row.id);
    return view;
   }).catch(error => {
    cache.delete(row.id);
@@ -300,7 +300,7 @@ function render(selected) {
     }
     output.prepend(title, list);
    }
-   if (!view.hasAnalysisData || view.missingData || view.insufficient?.length) {
+   if (!(view.hasAnalysisData || view.hasMatchHistory) || view.missingData || view.insufficient?.length) {
     const labels = {ms1:'MS1',ms0:'MS0',ms2:'MS2',half05:'İlk yarı 0,5 üst',full25:'90 dk 2,5 üst'};
     const missing = (view.insufficient || []).map(key => labels[key]).filter(Boolean);
     const message = document.createElement('p');
@@ -347,7 +347,7 @@ function render(selected) {
    const pending = requestAnalysis(row, date, cache);
    try {
     const view = await pending;
-    if (!view.hasAnalysisData) show(view);
+    if (!(view.hasAnalysisData || view.hasMatchHistory)) show(view);
    } catch {
     cache.delete(row.id);
     showBulletinCard();
@@ -389,7 +389,7 @@ async function load() {
     const analysis = saved.analyses[String(row.id)];
     if(!analysis) continue;
     const view = analysis.view || analysisView(analysis, enabledPanels);
-    if(view.hasAnalysisData) rememberAnalysis(row.id, view);
+    if((view.hasAnalysisData || view.hasMatchHistory)) rememberAnalysis(row.id, view);
    }
   } catch(error) {
    if(current !== request) return;
