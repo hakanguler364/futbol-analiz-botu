@@ -42,7 +42,6 @@ main { width:100%;max-width:none }
 <section aria-labelledby="highTitle">
  <h2 id="highTitle">Tüm ligler · 80 ve üzeri</h2>
  <p id="highStatus" role="status"></p>
- <button type="button" id="loadPending" disabled>Seçili maçları analiz et</button>
  <ul id="highScores"></ul>
 </section>
 <div class="bulletin">
@@ -96,19 +95,11 @@ let results = new Map();
 let readyViews = new Map();
 let partialViews = new Map();
 const visibleCards = new Map();
-const selectedMatches = new Set();
 const storagePrefix = 'futbol-ready-v1:';
 const highStatus = document.getElementById('highStatus');
 const highScores = document.getElementById('highScores');
-const loadPending = document.getElementById('loadPending');
 const labels = {ms1:'MS1',ms0:'MS0',ms2:'MS2',half05:'İlk yarı 0,5 Üst',full25:'90 dk 2,5 Üst'};
 let summaries = {};
-let bulkRunning = false;
-
-// The analysis providers do not cover these bulletin competitions.
-const unsupportedAnalysisLeagues = new Set(['33472', '33807', '78382', '33492']);
-const supportsBatchAnalysis = row => !unsupportedAnalysisLeagues.has(String(row.leagueId));
-
 function clearSummaries() {
  try {
   for (const key of Object.keys(sessionStorage)) {
@@ -127,19 +118,10 @@ function matchesBulletinTime(row) {
  return (!from || time >= from) && (!to || time <= to);
 }
 
-function pendingAnalyses() {
- return rows.filter(row => selectedMatches.has(row.id) && matchesBulletinTime(row) &&
-  supportsBatchAnalysis(row) && !readyViews.has(row.id));
-}
-
-function drawHighScores(message = '') {
+function drawHighScores() {
  const ready = rows.filter(row => matchesBulletinTime(row) && Object.hasOwn(summaries, row.id));
- const pending = pendingAnalyses().length;
- const skipped = rows.filter(row => !supportsBatchAnalysis(row) && !Object.hasOwn(summaries, row.id)).length;
  const picks = ready.flatMap(row => summaries[row.id].map(({market, score}) => ({row, market, score})));
- highStatus.textContent = readyViews.size + ' analiz yüklendi · ' + pending + ' maç seçili · ' +
-  picks.length + ' uygun tahmin' + (skipped ? ' · ' + skipped + ' otomatik analiz dışında' : '') + (message ? ' · ' + message : '');
- loadPending.disabled = bulkRunning || !pending;
+ highStatus.textContent = readyViews.size + ' analiz yüklendi · ' + picks.length + ' uygun tahmin';
  highScores.replaceChildren();
  for (const {row, market, score} of picks) {
   const item = document.createElement('li');
@@ -192,50 +174,6 @@ function requestAnalysis(row, date, cache) {
  return pending;
 }
 
-loadPending.addEventListener('click', async () => {
- if (bulkRunning) return;
- bulkRunning = true;
- fixtures.querySelectorAll(".load-match").forEach(button => { button.disabled = true; });
- fixtures.querySelectorAll(".select-match").forEach(input => { input.disabled = true; });
- const date = day.value;
- const cache = results;
- const pending = pendingAnalyses();
- let offset = 0;
- let failures = 0;
- let stopped = false;
- const active = new Map();
- async function loadNext() {
-  while (!stopped && cache === results && offset < pending.length) {
-   const row = pending[offset++];
-   if (!matchesBulletinTime(row)) continue;
-   active.set(row.id, row.home + ' – ' + row.away);
-   drawHighScores('Yükleniyor · ' + [...active.values()].join(' | '));
-   try {
-    await requestAnalysis(row, date, cache);
-   } catch (error) {
-    failures += 1;
-    if (!error.httpStatus || error.httpStatus === 429 || error.httpStatus >= 500) stopped = true;
-   } finally {
-    active.delete(row.id);
-   }
-   if (!stopped && cache === results && offset < pending.length) {
-    await new Promise(resolve => setTimeout(resolve, 1000));
-   }
-  }
- }
- try {
-  await Promise.all([loadNext(), loadNext()]);
- } finally {
-  bulkRunning = false;
-  fixtures.querySelectorAll(".load-match").forEach(button => { button.disabled = false; });
-  fixtures.querySelectorAll(".select-match").forEach(input => {
-   input.disabled = input.hidden || input.dataset.ready === "true";
-  });
-  const message = stopped ? 'Bağlantı veya sunucu hatası · Yükleme duraklatıldı' :
-   failures ? failures + ' istek tamamlanamadı' : '';
-  drawHighScores(cache === results ? message : '');
- }
-});
 async function get(url, options) {
  const response = await fetch(url, options);
  if(response.status === 401) { clearSummaries(); location.reload(); throw new Error("Oturum sona erdi."); }
@@ -279,20 +217,7 @@ function render(selected) {
   ready.className = 'match-ready';
   ready.textContent = '✓ Hazır';
   ready.hidden = true;
-  const selection = document.createElement('input');
-  selection.type = 'checkbox';
-  selection.className = 'select-match';
-  selection.setAttribute('aria-label', row.home + ' – ' + row.away + ' maçını seç');
-  selection.hidden = !supportsBatchAnalysis(row);
-  selection.disabled = bulkRunning || selection.hidden;
-  selection.checked = selectedMatches.has(row.id);
-  selection.addEventListener('click', event => event.stopPropagation());
-  selection.addEventListener('change', () => {
-   if (selection.checked) selectedMatches.add(row.id);
-   else selectedMatches.delete(row.id);
-   drawHighScores();
-  });
-  line.append(selection, kickoff, teams, ready, rowScore);
+  line.append(kickoff, teams, ready, rowScore);
   label.append(line);
   rowScore.setAttribute('aria-live', 'polite');
   function showScore(finalScore, half) {
@@ -381,21 +306,15 @@ function render(selected) {
    show(view);
    ready.hidden = false;
    button.hidden = true;
-   selection.dataset.ready = 'true';
-   selection.disabled = true;
-   selection.checked = false;
-   selectedMatches.delete(row.id);
   }
   visibleCards.set(row.id, view => {
    if (view.hasAnalysisData) showReady(view);
    else show(view);
   });
-  button.disabled = bulkRunning;
   if (readyViews.has(row.id)) showReady(readyViews.get(row.id));
   else if (partialViews.has(row.id)) show(partialViews.get(row.id));
   else showBulletinCard();
   button.addEventListener('click', async () => {
-   if (bulkRunning) return;
    button.disabled = true;
    button.textContent = 'Maç verileri yükleniyor…';
    const pending = requestAnalysis(row, date, cache);
@@ -413,7 +332,7 @@ function render(selected) {
       : 'Analiz isteğinin yanıtı alınamadı.';
     output.prepend(message);
    } finally {
-    button.disabled = bulkRunning;
+    button.disabled = false;
     button.textContent = 'Verileri yükle';
    }
   });
@@ -426,13 +345,11 @@ async function load() {
  results = new Map();
  readyViews = new Map();
  partialViews = new Map();
- selectedMatches.clear();
  visibleCards.clear();
  rows = [];
  summaries = {};
  highScores.replaceChildren();
  highStatus.textContent = '';
- loadPending.disabled = true;
  leagues.replaceChildren();
  fixtures.replaceChildren();
  status.textContent = 'Bülten yükleniyor…';
