@@ -2645,6 +2645,25 @@ def subscriber_analysis(output, panels):
     return {"status": output["status"], "view": view, "data_complete": output.get("data_complete", False)}
 
 
+def saved_match_analyses(db_path, scope, day, fixture_id=None):
+    query = "SELECT fixture_id, analysis FROM saved_match_analyses WHERE scope=? AND match_day=?"
+    params = (scope, day)
+    if fixture_id is not None:
+        query += " AND fixture_id=?"
+        params += (fixture_id,)
+    with closing(membership.connect(db_path)) as db:
+        return {row["fixture_id"]: json.loads(row["analysis"]) for row in db.execute(query, params)}
+
+
+def save_match_analysis(db_path, scope, day, fixture_id, output):
+    with closing(membership.connect(db_path)) as db, db:
+        db.execute(
+            """INSERT INTO saved_match_analyses (scope, match_day, fixture_id, analysis)
+               VALUES (?, ?, ?, ?) ON CONFLICT (scope, match_day, fixture_id) DO NOTHING""",
+            (scope, day, fixture_id, json.dumps(output, ensure_ascii=False)),
+        )
+
+
 class Handler(AccessHandler, http.server.BaseHTTPRequestHandler):
     def end_headers(self):
         if self.membership_path:
@@ -2669,6 +2688,11 @@ class Handler(AccessHandler, http.server.BaseHTTPRequestHandler):
             self.wfile.write(body)
         except (BrokenPipeError, ConnectionResetError):
             pass
+
+    def analysis_response(self, output):
+        if self.membership_path and not self.current_member["is_admin"]:
+            return subscriber_analysis(output, self.current_panels)
+        return output
 
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
@@ -2753,6 +2777,11 @@ class Handler(AccessHandler, http.server.BaseHTTPRequestHandler):
                 day = valid_date(urllib.parse.parse_qs(parsed.query).get("date", [istanbul_today().isoformat()])[0])
                 self.send({"matches": iddaa_daily_bulletin(day)})
                 return
+            if path == "/api/iddaa-saved":
+                day = valid_date(urllib.parse.parse_qs(parsed.query).get("date", [""])[0])
+                saved = saved_match_analyses(self.membership_path, "bulletin", day) if self.membership_path else {}
+                self.send({"analyses": {key: self.analysis_response(output) for key, output in saved.items()}})
+                return
             if path.startswith("/api/iddaa-score/"):
                 day = valid_date(urllib.parse.parse_qs(parsed.query).get("date", [""])[0])
                 match = iddaa_analysis_match(day, int(path.rsplit("/", 1)[1]))
@@ -2762,8 +2791,18 @@ class Handler(AccessHandler, http.server.BaseHTTPRequestHandler):
             if path.startswith("/api/analyze/"):
                 raw_id = urllib.parse.unquote(path.rsplit("/", 1)[1])
                 mid = int(raw_id.removeprefix("daily:"))
-                if path.startswith("/api/analyze/iddaa/"):
-                    day = valid_date(urllib.parse.parse_qs(parsed.query).get("date", [""])[0])
+                bulletin = path.startswith("/api/analyze/iddaa/")
+                scope = "bulletin" if bulletin else "daily"
+                default_day = "" if bulletin else istanbul_today().isoformat()
+                day = valid_date(urllib.parse.parse_qs(parsed.query).get("date", [default_day])[0])
+                if self.membership_path:
+                    saved = saved_match_analyses(self.membership_path, scope, day, raw_id).get(raw_id)
+                    if saved is not None:
+                        if not bulletin:
+                            CACHE[mid] = saved
+                        self.send(self.analysis_response(saved))
+                        return
+                if bulletin:
                     if raw_id.startswith("daily:"):
                         fixtures, _ = matches(day)
                         match = next((row for row in fixtures if row["id"] == mid), None)
@@ -2776,13 +2815,10 @@ class Handler(AccessHandler, http.server.BaseHTTPRequestHandler):
                     mid = match["id"]
                 else:
                     match = MATCH_CACHE.get("by_id", {}).get(mid)
-                    if not match:
-                        date = urllib.parse.parse_qs(parsed.query).get(
-                            "date", [istanbul_today().isoformat()]
-                        )[0]
-                        items, _ = matches(date)
+                    if not match or kickoff_day(match["utcDate"]).isoformat() != day:
+                        items, _ = matches(day)
                         match = next((m for m in items if m["id"] == mid), None)
-                    if not match:
+                    if not match or kickoff_day(match["utcDate"]).isoformat() != day:
                         self.send({"error": "Mac bulunamadi"}, 404)
                         return
                 output = dict(analyze(match))
@@ -2809,10 +2845,9 @@ class Handler(AccessHandler, http.server.BaseHTTPRequestHandler):
                     except Exception:
                         print("MS_SCORE_ARCHIVE_ERROR", flush=True)
 
-                if self.membership_path and not self.current_member["is_admin"]:
-                    self.send(subscriber_analysis(output, self.current_panels))
-                else:
-                    self.send(output)
+                if self.membership_path and subscriber_analysis(output, [])["view"]["hasAnalysisData"]:
+                    save_match_analysis(self.membership_path, scope, day, raw_id, output)
+                self.send(self.analysis_response(output))
                 return
             self.send({"error": "Bulunamadi"}, 404)
         except ValueError as exc:

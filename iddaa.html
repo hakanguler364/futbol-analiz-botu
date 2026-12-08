@@ -96,7 +96,6 @@ let results = new Map();
 let readyViews = new Map();
 const visibleCards = new Map();
 let analysisQueue = Promise.resolve();
-const storagePrefix = 'futbol-ready-v1:';
 const highStatus = document.getElementById('highStatus');
 const highScores = document.getElementById('highScores');
 const loadPending = document.getElementById('loadPending');
@@ -108,12 +107,11 @@ let bulkRunning = false;
 const unsupportedAnalysisLeagues = new Set(['33472', '33807', '78382', '33492']);
 const supportsBatchAnalysis = row => !unsupportedAnalysisLeagues.has(String(row.leagueId));
 
-function clearSummaries() {
- try {
-  for (const key of Object.keys(sessionStorage)) {
-   if (key.startsWith(storagePrefix)) sessionStorage.removeItem(key);
-  }
- } catch {}
+function rememberAnalysis(id, view) {
+ readyViews.set(id, view);
+ summaries[id] = Object.keys(labels).filter(market =>
+  view.marketReady?.[market] && Number.isFinite(view.scores?.[market]) && view.scores[market] >= 80
+ ).map(market => ({market, score:Math.round(view.scores[market])}));
 }
 
 function matchesBulletinTime(row) {
@@ -157,12 +155,8 @@ function requestAnalysis(row, date, cache) {
   .then(data => {
    const view = data.view || analysisView(data, enabledPanels);
    if (date === day.value && cache === results && view.hasAnalysisData) {
-    readyViews.set(row.id, view);
+    rememberAnalysis(row.id, view);
     visibleCards.get(row.id)?.(view);
-    summaries[row.id] = Object.keys(labels).filter(market =>
-     view.marketReady?.[market] && Number.isFinite(view.scores?.[market]) && view.scores[market] >= 80
-    ).map(market => ({market, score:Math.round(view.scores[market])}));
-    try { sessionStorage.setItem(storagePrefix + date, JSON.stringify(summaries)); } catch {}
     drawHighScores();
    }
    if (!view.hasAnalysisData) cache.delete(row.id);
@@ -217,7 +211,7 @@ loadPending.addEventListener('click', async () => {
 });
 async function get(url, options) {
  const response = await fetch(url, options);
- if(response.status === 401) { clearSummaries(); location.reload(); throw new Error("Oturum sona erdi."); }
+ if(response.status === 401) { location.reload(); throw new Error("Oturum sona erdi."); }
  const data = await response.json();
  if (!response.ok) {
   const error = new Error(data.error || 'İstek tamamlanamadı.');
@@ -387,8 +381,21 @@ async function load() {
    !['33472', '33807'].includes(String(row.leagueId)) &&
    ![row.league, row.home, row.away].some(name => under21.test(name || ''))
   );
-  try { summaries = JSON.parse(sessionStorage.getItem(storagePrefix + day.value)) || {}; } catch {}
-  drawHighScores();
+  let savedMessage = '';
+  try {
+   const saved = await get('/api/iddaa-saved?date=' + encodeURIComponent(day.value));
+   if(current !== request) return;
+   for(const row of rows) {
+    const analysis = saved.analyses[String(row.id)];
+    if(!analysis) continue;
+    const view = analysis.view || analysisView(analysis, enabledPanels);
+    if(view.hasAnalysisData) rememberAnalysis(row.id, view);
+   }
+  } catch(error) {
+   if(current !== request) return;
+   savedMessage = 'Kayıtlı analizler açılamadı';
+  }
+  drawHighScores(savedMessage);
   const names = new Map(rows.map(row => [String(row.leagueId),turkishLeagueName(row.league)]));
   const options = [['','Tümü'], ...Array.from(names).sort((a,b)=>a[1].localeCompare(b[1],'tr'))];
   for(const [id,name] of options) {
@@ -410,7 +417,6 @@ async function load() {
 document.getElementById('signOut').addEventListener('click', async () => {
  try {
   await get('/auth/logout', {method:'POST', headers:{'X-Futbol-Request':'1'}});
-  clearSummaries();
   location.replace('/');
  } catch(error) { document.getElementById('accountMessage').textContent = error.message; }
 });

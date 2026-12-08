@@ -140,6 +140,13 @@ def initialize(db):
         ms2 INTEGER NOT NULL,
         PRIMARY KEY (match_day, fixture_id)
     );
+    CREATE TABLE IF NOT EXISTS saved_match_analyses (
+        scope TEXT NOT NULL,
+        match_day TEXT NOT NULL,
+        fixture_id TEXT NOT NULL,
+        analysis TEXT NOT NULL,
+        PRIMARY KEY (scope, match_day, fixture_id)
+    );
     CREATE TABLE IF NOT EXISTS ms_backtest_days (
         match_day TEXT PRIMARY KEY,
         summary TEXT NOT NULL

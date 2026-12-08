@@ -968,7 +968,7 @@ async function autoCheckLeagueHealth(){
    try{
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
     let result;
-    try{result=await api('/api/analyze/'+encodeURIComponent(match.id),{signal:controller.signal});}
+    try{result=await api('/api/analyze/'+encodeURIComponent(match.id)+'?date='+encodeURIComponent(date),{signal:controller.signal});}
     finally{clearTimeout(timer);}
     const usable=(result.view||analysisView(result,null)).hasAnalysisData;
     leagueHealth[code]=usable?'ok':'missing';
