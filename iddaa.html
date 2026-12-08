@@ -65,6 +65,7 @@ const loadLeague = document.getElementById('loadLeague');
 const leagueProgress = document.getElementById('leagueProgress');
 let leagueRunning = false;
 let singleRunning = 0;
+const unverifiedMatches = new Set();
 const timeFormat = new Intl.DateTimeFormat('tr-TR',{timeZone:'Europe/Istanbul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const dateFormat = new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Istanbul',year:'numeric',month:'2-digit',day:'2-digit'});
 function turkishLeagueName(name) {
@@ -140,8 +141,8 @@ loadLeague.addEventListener('click', async () => {
  const cache = results;
  const league = selectedLeague;
  const pending = leagueCandidates();
- let processed = 0, ready = 0, partial = 0, failed = 0;
- let paused = false;
+ let processed = 0, ready = 0, partial = 0, skipped = 0;
+ let pausedMatch = '';
  leagueRunning = true;
  updateLeagueButton();
  fixtures.querySelectorAll('.load-match').forEach(button => { button.disabled = true; });
@@ -153,24 +154,30 @@ loadLeague.addEventListener('click', async () => {
     ' yükleniyor · ' + row.home + ' – ' + row.away;
    try {
     const view = await requestAnalysis(row, date, cache);
+    unverifiedMatches.delete(row.id);
     if (view.hasAnalysisData) ready++;
     else partial++;
    } catch (error) {
-    failed++;
-    if (!error.matchUnverified && (!error.httpStatus || error.httpStatus === 429 || error.httpStatus >= 500)) {
-     paused = true;
+    if (cache !== results) break;
+    if (!error.matchUnverified) {
+     pausedMatch = row.home + ' – ' + row.away;
+     break;
     }
+    unverifiedMatches.add(row.id);
+    fixtures.querySelectorAll('details[data-match-id]').forEach(card => {
+     if (card.dataset.matchId === String(row.id)) card.querySelector('.match-unverified').hidden = false;
+    });
+    skipped++;
    }
    processed++;
-   if (paused) break;
   }
  } finally {
   leagueRunning = false;
   fixtures.querySelectorAll('.load-match').forEach(button => { button.disabled = false; });
   if (cache === results && league === selectedLeague) {
-   leagueProgress.textContent = (paused ? 'Yükleme durakladı · ' : '') +
+   leagueProgress.textContent = (pausedMatch ? 'Yükleme durakladı: ' + pausedMatch + ' · ' : '') +
     processed + '/' + pending.length + ' işlendi · ' + ready + ' analiz geldi · ' +
-    partial + ' yetersiz veri · ' + failed + ' başarısız';
+    partial + ' yetersiz veri · ' + skipped + ' kaynakta doğrulanamadı';
   }
   updateLeagueButton();
  }
@@ -278,8 +285,12 @@ function render(selected) {
   ready.className = 'match-ready';
   ready.textContent = '✓ Hazır';
   ready.hidden = true;
+  const unverified = document.createElement('small');
+  unverified.className = 'match-unverified';
+  unverified.textContent = 'Kaynakta doğrulanamadı';
+  unverified.hidden = !unverifiedMatches.has(row.id);
+  label.append(line, unverified);
   line.append(kickoff, teams, ready, rowScore);
-  label.append(line);
   rowScore.setAttribute('aria-live', 'polite');
   function showScore(finalScore, half) {
    if (!Array.isArray(finalScore) || finalScore.length !== 2 ||
@@ -370,6 +381,8 @@ function render(selected) {
    button.hidden = true;
   }
   visibleCards.set(row.id, view => {
+   unverifiedMatches.delete(row.id);
+   unverified.hidden = true;
    if (view.hasAnalysisData) showReady(view);
    else show(view);
   });
@@ -388,6 +401,10 @@ function render(selected) {
     if (!view.hasAnalysisData) show(view);
    } catch (error) {
     cache.delete(row.id);
+    if (error.matchUnverified && cache === results) {
+     unverifiedMatches.add(row.id);
+     unverified.hidden = false;
+    }
     showBulletinCard();
     const message = document.createElement('p');
     message.textContent = error.matchUnverified
@@ -412,6 +429,7 @@ async function load() {
  results = new Map();
  readyViews = new Map();
  partialViews = new Map();
+ unverifiedMatches.clear();
  visibleCards.clear();
  rows = [];
  leagueProgress.textContent = '';
