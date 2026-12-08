@@ -67,6 +67,7 @@ let leagueRunning = false;
 let singleRunning = 0;
 const unverifiedMatches = new Set();
 const timedOutMatches = new Set();
+const failedLeagueMatches = new Set();
 const leagueMatchTimeout = 90_000;
 const timeFormat = new Intl.DateTimeFormat('tr-TR',{timeZone:'Europe/Istanbul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const dateFormat = new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Istanbul',year:'numeric',month:'2-digit',day:'2-digit'});
@@ -143,7 +144,7 @@ loadLeague.addEventListener('click', async () => {
  const cache = results;
  const league = selectedLeague;
  const pending = leagueCandidates();
- let processed = 0, ready = 0, partial = 0, skipped = 0, timedOut = 0;
+ let processed = 0, ready = 0, partial = 0, skipped = 0, timedOut = 0, failed = 0;
  let pausedMatch = '';
  leagueRunning = true;
  updateLeagueButton();
@@ -170,9 +171,21 @@ loadLeague.addEventListener('click', async () => {
      processed++;
      continue;
     }
-    if (!error.matchUnverified) {
+    if (error.httpStatus === 401 || error.httpStatus === 403 || error.httpStatus === 429) {
      pausedMatch = row.home + ' – ' + row.away;
      break;
+    }
+    if (!error.matchUnverified) {
+     failedLeagueMatches.add(row.id);
+     fixtures.querySelectorAll('details[data-match-id]').forEach(card => {
+      if (card.dataset.matchId === String(row.id)) card.querySelector('.match-load-error').hidden = false;
+     });
+     failed++;
+     processed++;
+     if (error.httpStatus >= 500 || !error.httpStatus) {
+      await new Promise(resolve => setTimeout(resolve, 1500));
+     }
+     continue;
     }
     unverifiedMatches.add(row.id);
     fixtures.querySelectorAll('details[data-match-id]').forEach(card => {
@@ -188,7 +201,7 @@ loadLeague.addEventListener('click', async () => {
   if (cache === results && league === selectedLeague) {
    leagueProgress.textContent = (pausedMatch ? 'Yükleme durakladı: ' + pausedMatch + ' · ' : '') +
     processed + '/' + pending.length + ' işlendi · ' + ready + ' analiz geldi · ' +
-    partial + ' yetersiz veri · ' + skipped + ' kaynakta doğrulanamadı · ' + timedOut + ' zaman aşımı';
+    partial + ' yetersiz veri · ' + skipped + ' kaynakta doğrulanamadı · ' + timedOut + ' zaman aşımı · ' + failed + ' yükleme hatası';
   }
   updateLeagueButton();
  }
@@ -263,7 +276,7 @@ function requestAnalysis(row, date, cache, timeout = 10 * 60 * 1000) {
 
 async function get(url, options) {
  const response = await fetch(url, options);
- if(response.status === 401) { clearSummaries(); location.reload(); throw new Error("Oturum sona erdi."); }
+ if (response.status === 401) { clearSummaries(); location.reload(); }
  if (!response.ok && !response.headers.get('content-type')?.includes('application/json')) {
   const error = new Error('Sunucu analiz isteğini tamamlayamadı (HTTP ' + response.status + ').');
   error.httpStatus = response.status;
@@ -314,7 +327,11 @@ function render(selected) {
   timedOut.className = 'match-timeout';
   timedOut.textContent = 'Zaman aşımı · Tekrar denenebilir';
   timedOut.hidden = !timedOutMatches.has(row.id);
-  label.append(line, unverified, timedOut);
+  const loadError = document.createElement('small');
+  loadError.className = 'match-load-error';
+  loadError.textContent = 'Yükleme hatası · Tekrar denenebilir';
+  loadError.hidden = !failedLeagueMatches.has(row.id);
+  label.append(line, unverified, timedOut, loadError);
   line.append(kickoff, teams, ready, rowScore);
   rowScore.setAttribute('aria-live', 'polite');
   function showScore(finalScore, half) {
@@ -410,6 +427,8 @@ function render(selected) {
    unverified.hidden = true;
    timedOutMatches.delete(row.id);
    timedOut.hidden = true;
+   failedLeagueMatches.delete(row.id);
+   loadError.hidden = true;
    if (view.hasAnalysisData) showReady(view);
    else show(view);
   });
@@ -458,6 +477,7 @@ async function load() {
  partialViews = new Map();
  unverifiedMatches.clear();
  timedOutMatches.clear();
+ failedLeagueMatches.clear();
  visibleCards.clear();
  rows = [];
  leagueProgress.textContent = '';
