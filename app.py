@@ -2156,15 +2156,58 @@ def build_analysis_output(match):
     return output
 
 
-def load_iddaa_analysis(key, mid):
+def saved_iddaa_analysis(db_path, key):
+    with closing(membership.connect(db_path)) as db:
+        row = db.execute(
+            """SELECT payload FROM iddaa_analysis_archive
+               WHERE match_day=? AND fixture_id=?
+               AND (expires_at IS NULL OR expires_at>?)""",
+            (*key, int(time.time())),
+        ).fetchone()
+    return json.loads(row["payload"]) if row else None
+
+
+def save_iddaa_analysis(db_path, key, match, output):
+    sections = output.get("sections", {})
+    if not any((sections.get(section) or {}).get("games") for section in
+               ("home_last5", "away_last5", "head_to_head_last10")):
+        return
+    expires_at = None if output["data_complete"] else int(time.time()) + 6 * 3600
+    payload = json.dumps([match, output], ensure_ascii=False, separators=(",", ":"))
+    with closing(membership.connect(db_path)) as db, db:
+        db.execute(
+            """INSERT INTO iddaa_analysis_archive (match_day, fixture_id, payload, expires_at)
+               VALUES (?, ?, ?, ?) ON CONFLICT (match_day, fixture_id)
+               DO UPDATE SET payload=excluded.payload, expires_at=excluded.expires_at
+               WHERE iddaa_analysis_archive.expires_at IS NOT NULL""",
+            (*key, payload, expires_at),
+        )
+
+
+def load_iddaa_analysis(key, mid, db_path=None):
     try:
-        match = bulletin_analysis_match(*key, mid)
-        if match:
-            output = build_analysis_output(match)
+        saved = None
+        if db_path:
+            try:
+                saved = saved_iddaa_analysis(db_path, key)
+            except Exception as exc:
+                print(f"IDDAA_ARCHIVE_READ_ERROR {type(exc).__name__}", flush=True)
+        if saved:
+            match, output = saved
             result = (match, output, 200)
         else:
-            result = (None, {"error": "Maç analiz kaynaklarıyla güvenli biçimde eşleştirilemedi.",
-                             "match_unverified": True}, 404)
+            match = bulletin_analysis_match(*key, mid)
+            if match:
+                output = build_analysis_output(match)
+                if db_path:
+                    try:
+                        save_iddaa_analysis(db_path, key, match, output)
+                    except Exception as exc:
+                        print(f"IDDAA_ARCHIVE_WRITE_ERROR {type(exc).__name__}", flush=True)
+                result = (match, output, 200)
+            else:
+                result = (None, {"error": "Maç analiz kaynaklarıyla güvenli biçimde eşleştirilemedi.",
+                                 "match_unverified": True}, 404)
     except Exception as exc:
         print(f"IDDAA_ANALYSIS_ERROR {type(exc).__name__}", flush=True)
         result = (None, {"error": "Analiz kaynağı yanıt vermedi. Yeniden deneyin."}, 502)
@@ -2173,7 +2216,7 @@ def load_iddaa_analysis(key, mid):
         IDDAA_ANALYSIS_RUNNING.discard(key)
 
 
-def iddaa_analysis_status(day, raw_id, mid):
+def iddaa_analysis_status(day, raw_id, mid, db_path=None):
     key = (day, raw_id)
     with IDDAA_ANALYSIS_LOCK:
         now = time.monotonic()
@@ -2184,7 +2227,7 @@ def iddaa_analysis_status(day, raw_id, mid):
         if key not in IDDAA_ANALYSIS_RUNNING and len(IDDAA_ANALYSIS_RUNNING) < 2:
             IDDAA_ANALYSIS_RUNNING.add(key)
             try:
-                Thread(target=load_iddaa_analysis, args=(key, mid), daemon=True).start()
+                Thread(target=load_iddaa_analysis, args=(key, mid, db_path), daemon=True).start()
             except RuntimeError:
                 IDDAA_ANALYSIS_RUNNING.discard(key)
                 raise
@@ -2729,6 +2772,14 @@ def initialize_data_audit(db_path):
             PRIMARY KEY (match_day, fixture_id)
         )""")
 
+        db.execute("""CREATE TABLE IF NOT EXISTS iddaa_analysis_archive (
+            match_day TEXT NOT NULL,
+            fixture_id TEXT NOT NULL,
+            payload TEXT NOT NULL,
+            expires_at BIGINT,
+            PRIMARY KEY (match_day, fixture_id)
+        )""")
+
 
 def record_data_audit(db_path, match, complete):
     day = kickoff_day(match["utcDate"]).isoformat()
@@ -2887,7 +2938,7 @@ class Handler(AccessHandler, http.server.BaseHTTPRequestHandler):
                     query = urllib.parse.parse_qs(parsed.query)
                     day = valid_date(query.get("date", [""])[0])
                     if polling_analysis or query.get("background") == ["1"]:
-                        match, output, status = iddaa_analysis_status(day, raw_id, mid)
+                        match, output, status = iddaa_analysis_status(day, raw_id, mid, self.membership_path)
                         if status != 200:
                             self.send(output, status)
                             return
