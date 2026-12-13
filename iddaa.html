@@ -142,15 +142,6 @@ function drawHighScores(message = '') {
   const item = document.createElement('li');
   item.textContent = timeFormat.format(new Date(row.kickoff)) + ' · ' +
    row.home + ' – ' + row.away + ' · ' + labels[market] + ' · ' + score;
-  const view=readyViews.get(row.id);
-  if(view?.capturedAt){
-   item.append((view.restored?' · Sabitleme saati ':' · Maç öncesi kayıt ')+timeFormat.format(new Date(view.capturedAt*1000)));
-   if(market==='half05'){
-    const half=row.half;
-    const known=Array.isArray(half)&&half.length===2&&half.every(n=>Number.isInteger(n)&&n>=0);
-    item.append(known?' · İY '+half.join('–')+(half[0]+half[1]>0?' · Tuttu':' · Yattı'):' · İY sonucu bekleniyor');
-   }
-  }
   highScores.append(item);
  }
 }
