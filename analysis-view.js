@@ -306,7 +306,7 @@ const optionRow=(market,label,score,extraRisk=false,archiveOption=true)=>{
  const points=Number.isFinite(score)?Math.round(score):null;
  if(points===null)return '';
  const green=points>=80&&!extraRisk;
- if(archiveOption&&archive&&market&&green&&points>80&&!showMissingDataRibbon)archive[market]=points;
+ if(archiveOption&&archive&&market&&green)archive[market]=points;
  const background=green?'#75e8a6':'#000';
  const foreground=green?'#101826':'#fff';
  const status=points+' puan'+(extraRisk?' · Riskli':'');
@@ -318,7 +318,7 @@ const extraFullStatus=!championsRule&&safest?.[0]!=='1,5 Üst'
  ?optionRow(null,'⚽ 90 dk 1,5 Üst',scores.over15,false,false):'';
 const over25Status=optionRow('2,5 Üst','⚽ 90 dk 2,5 Üst',over25Score);
 const championsOption=(market,label,key,risk=false)=>optionRow(market,label,scores[key],risk);
-const half05Status=championsRule
+const half05Status=r.prematch?.scores && 'half05' in r.prematch.scores ?optionRow(null,'İlk yarı 0,5 Üst · maç öncesi',r.prematch.scores.half05,!r.prematch.ready.half05,false):championsRule
  ?championsOption('İY 0,5 Üst','⏱️ İlk Yarı 0,5 Üst','half05',championsHalfRisk)
  :optionRow('İY 0,5 Üst','⏱️ İlk Yarı 0,5 Üst',adjustedHalfScore,Boolean(riskFlag));
 const championsStatus=championsRule
@@ -372,6 +372,15 @@ const systemPredictionPanel='<section class="panel system-prediction-panel"><h3>
  (predictionWarnings.length?predictionWarnings.map(w=>'<div style="color:#ff9292">⚠ '+w+'</div>').join(''):'<div style="color:#86efac">Belirtilen veri kontrollerinde eksik bulunmadı.</div>')+
  '<small>Model puanı başarı garantisi değildir.</small></div></section>';
 const panels={system:seasonWarning+systemPanel,systemPrediction:seasonWarning+systemPredictionPanel,goals:seasonOK||valid(a)||valid(b)?goalsPanel:'',averages:counts.home||counts.away?avgPanel:'',h2h:h2hPanel,venue:venueH?.count?venueHPanel:"",halftime:halfMini+(halfOverIndicator===null?metric(halfBonusLabel,formatBonus(h2hHalfBonus)): ''),comparison:comparePanel,result:matchResultPanel(msResult)};
+const saved=r.prematch;
+if(saved?.scores&&saved?.ready){
+ for(const key of Object.keys(scores)){
+  if(!Object.prototype.hasOwnProperty.call(saved.scores,key))continue;
+  scores[key]=saved.scores[key];
+  marketReady[key]=!!saved.ready[key];
+  marketRisk[key]=false;
+ }
+}
 const hasAnalysisData=[scores.ms1, scores.over15, scores.half05, scores.half15].some(Number.isFinite);
 const all=enabled===null;
 if(!all){
@@ -384,6 +393,7 @@ if(!all){
  }
 }
 return {
+ capturedAt:saved?.captured_at||null,
  html:Object.entries(panels).filter(([key])=>all||enabled.includes(key)).map(([,html])=>html).join(''),
  scores,
  marketReady:Object.fromEntries(Object.keys(scores).map(key=>[key,marketReady[key]&&!marketRisk[key]])),

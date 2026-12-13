@@ -2507,14 +2507,30 @@ def system_prediction_archive(db_path, day):
     return [dict(row, prediction=json.loads(row["prediction"])) for row in rows]
 
 
+def freeze_prematch(output):
+    kickoff = fixture_kickoff(output["date"]).timestamp()
+    if time.time() >= kickoff or "prematch" in output:
+        return
+    raw = analysis_context().eval("""data => {
+        const picks = {};
+        const view = analysisView(JSON.parse(data), null, picks);
+        return JSON.stringify({scores:view.scores, ready:view.marketReady, picks,
+                               missing:view.missingData});
+    }""")(json.dumps(output))
+    stamp = time.time()
+    if stamp < kickoff:
+        output["prematch"] = dict(json.loads(raw), captured_at=int(stamp))
+
+
 def archive_recommendations(db_path, match, output):
     kickoff = datetime.datetime.fromisoformat(match["utcDate"].replace("Z", "+00:00"))
     if kickoff.tzinfo is None or kickoff.timestamp() <= time.time():
         return
-    selections = analysis_context().eval(
-        "(data) => {const picks={}; analysisView(JSON.parse(data), ['system'], picks); return JSON.stringify(picks);}"
-    )(json.dumps(output))
-    captured_at = time.time()
+    snapshot = output.get("prematch")
+    if not snapshot:
+        return
+    selections = json.dumps(snapshot["picks"], ensure_ascii=False)
+    captured_at = snapshot["captured_at"]
     if selections == "{}" or captured_at >= kickoff.timestamp():
         return
     day = kickoff.astimezone(datetime.timezone(datetime.timedelta(hours=3))).date().isoformat()
@@ -2911,6 +2927,11 @@ class Handler(AccessHandler, http.server.BaseHTTPRequestHandler):
         output["data_complete"] = complete_match_data(output)
         output["standings"] = team_standings(match)
         output = league_card(output, match.get("espn_league"))
+        if self.membership_path:
+            try:
+                freeze_prematch(output)
+            except Exception as exc:
+                print("PREMATCH_SNAPSHOT_ERROR", type(exc).__name__, flush=True)
         CACHE[mid] = output
         if self.membership_path and not match.get("bulletin_history_only"):
             try:
