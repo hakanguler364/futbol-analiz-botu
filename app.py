@@ -123,6 +123,56 @@ def bsd_odds(match):
 
 STANDINGS_CACHE = {}
 
+
+def parse_league_table(page, year):
+    import html
+    if not re.search(rf"{year}\s*[-–/]\s*(?:{year+1}|{(year+1)%100:02d})\b", page):
+        return {}
+    table = {}
+    for row in re.findall(r"<tr\b[^>]*>(.*?)</tr>", page, re.I | re.S):
+        cells = [html.unescape(re.sub("<[^>]+>", "", c)).strip()
+                 for c in re.findall(r"<t[dh]\b[^>]*>(.*?)</t[dh]>", row, re.I | re.S)]
+        if len(cells) != 10 or not all(c.isdecimal() for c in cells[2:8]):
+            continue
+        n, w, d, l, gf, ga = map(int, cells[2:8])
+        if n != w+d+l or n == 0:
+            continue
+        key = iddaa_team_key(cells[1].replace("ı", "i"))
+        table[key] = None if key in table else dict(count=n, scored=gf, conceded=ga)
+    return table
+
+
+def league_card(output, league=None):
+    if output.get("season_goals"):
+        return output
+    league = league or iddaa_league_codes().get(iddaa_league_key(output.get("competition")))
+    try:
+        kickoff = fixture_kickoff(output["date"])
+        now = datetime.datetime.now(ISTANBUL)
+        if not now < kickoff or kickoff.astimezone(ISTANBUL).date() != now.date():
+            return output
+        totals = (output.get("standings") or {}).get("totals", {})
+        if league in ("tur.1", "tur.2") and len(totals) != 2:
+            key = ("season-table", league)
+            with MATCH_FETCH_LOCKS.setdefault(key, Lock()):
+                cached = CACHE.get(key)
+                if not cached or time.time()-cached["time"] > (1800 if cached["rows"] else 300):
+                    slug = "1-lig" if league == "tur.2" else "super-lig"
+                    rows = {}
+                    try:
+                        with urllib.request.urlopen("https://durmuyor.com/lig/"+slug, timeout=4) as response:
+                            rows = parse_league_table(response.read(1500000).decode(), now.year-(now.month < 7))
+                    finally:
+                        CACHE[key] = {"time": time.time(), "rows": rows}
+                rows = CACHE[key]["rows"]
+            totals = {s: rows.get(iddaa_team_key(output[s].replace("ı", "i"))) for s in ("home","away")}
+        if all(totals.get(s) and totals[s]["count"] >= ((output.get("sections") or {}).get(s+"_last5") or {}).get("count",0)
+               for s in ("home","away")):
+            return dict(output, season_goals=totals)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, http.client.HTTPException):
+        pass
+    return output
+
 def team_standings(match):
     league = match.get("espn_league")
     if not league:
@@ -149,6 +199,7 @@ def team_standings(match):
         for child in group.get("children") or []:
             collect(child)
     collect(data.get("data") or data)
+    totals = {}
     def position(side):
         team_id = match.get(side + "_espn_id")
         if team_id:
@@ -161,6 +212,11 @@ def team_standings(match):
                 iddaa_team_key((entry.get("team") or {}).get(field))
                 for field in ("displayName", "shortDisplayName", "name"))]
 
+        if len(matched) == 1 and league and re.fullmatch(r"[a-z]+\.\d+", league):
+            fields = {x.get("name"): x.get("value") for x in matched[0].get("stats") or []}
+            values = [fields.get(k) for k in ("gamesPlayed","pointsFor","pointsAgainst")]
+            if all(type(v) in (int,float) and v >= 0 and float(v).is_integer() for v in values) and values[0]:
+                totals[side] = dict(zip(("count","scored","conceded"),map(int,values)))
         ranks = set()
         for entry in matched:
             for field in ("rank", "rankTotal", "playoffSeed"):
@@ -175,7 +231,7 @@ def team_standings(match):
                     break
         team_ids = {(entry.get("team") or {}).get("id") for entry in matched}
         return next(iter(ranks)) if len(team_ids) == 1 and len(ranks) == 1 else None
-    return {"home": position("home"), "away": position("away"), "source": "ESPN"}
+    return {"home": position("home"), "away": position("away"), "source": "ESPN", "totals": totals}
 
 def valid_date(value):
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
@@ -2704,6 +2760,7 @@ class Handler(AccessHandler, http.server.BaseHTTPRequestHandler):
             pass
 
     def analysis_response(self, output):
+        output = league_card(output)
         if self.membership_path and not self.current_member["is_admin"]:
             return subscriber_analysis(output, self.current_panels)
         return output
@@ -2853,6 +2910,7 @@ class Handler(AccessHandler, http.server.BaseHTTPRequestHandler):
         output = dict(analyze(match))
         output["data_complete"] = complete_match_data(output)
         output["standings"] = team_standings(match)
+        output = league_card(output, match.get("espn_league"))
         CACHE[mid] = output
         if self.membership_path and not match.get("bulletin_history_only"):
             try:
