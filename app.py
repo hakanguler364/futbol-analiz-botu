@@ -2731,13 +2731,48 @@ def saved_match_analyses(db_path, scope, day, fixture_id=None):
             query += " AND ((scope=? AND fixture_id=?) OR (scope=? AND fixture_id=?))"
             params += (scope, fixture_id, other_scope, other_id)
     query += " ORDER BY CASE WHEN scope=? THEN 1 ELSE 0 END"
-    with closing(membership.connect(db_path)) as db:
+    with closing(membership.connect(db_path)) as db, db:
         saved = {}
-        for row in db.execute(query, (*params, scope)):
+        for row in db.execute(query, (*params, scope)).fetchall():
             key = row["fixture_id"]
             if row["scope"] != scope:
                 key = key.removeprefix("daily:") if scope == "daily" else f"daily:{key}"
-            saved[key] = json.loads(row["analysis"])
+            output = json.loads(row["analysis"])
+            saved[key] = output
+            if output.get("prematch") or not output.get("date") or not output.get("sections"):
+                continue
+            try:
+                if kickoff_day(output["date"]).isoformat() != day:
+                    continue
+                upgraded = dict(output)
+                freeze_prematch(upgraded)
+            except Exception as exc:
+                print("PREMATCH_SNAPSHOT_ERROR", type(exc).__name__, flush=True)
+                continue
+            snap = upgraded.get("prematch")
+            if not snap:
+                continue
+            snap["restored"] = True
+            identity = (row["scope"], day, row["fixture_id"])
+            changed = db.execute(
+                """UPDATE saved_match_analyses SET analysis=?
+                   WHERE scope=? AND match_day=? AND fixture_id=? AND analysis=?""",
+                (json.dumps(upgraded, ensure_ascii=False), *identity, row["analysis"]))
+            if changed.rowcount != 1:
+                current = db.execute(
+                    "SELECT analysis FROM saved_match_analyses WHERE scope=? AND match_day=? AND fixture_id=?",
+                    identity).fetchone()
+                if current:
+                    saved[key] = json.loads(current["analysis"])
+                continue
+            saved[key] = upgraded
+            if snap["picks"] and output.get("match_id") is not None and output.get("home") and output.get("away"):
+                db.execute(
+                    """INSERT INTO recommendation_archive
+                       (match_day,fixture_id,home,away,captured_at,selections,data_verified)
+                       VALUES (?,?,?,?,?,?,1) ON CONFLICT (match_day,fixture_id) DO NOTHING""",
+                    (day,str(output["match_id"]),output["home"],output["away"],
+                     snap["captured_at"],json.dumps(snap["picks"],ensure_ascii=False)))
         return saved
 
 

@@ -144,13 +144,13 @@ function drawHighScores(message = '') {
    row.home + ' – ' + row.away + ' · ' + labels[market] + ' · ' + score;
   const view=readyViews.get(row.id);
   if(view?.capturedAt){
-   item.append(' · Maç öncesi kayıt '+timeFormat.format(new Date(view.capturedAt*1000)));
+   item.append((view.restored?' · Eski analiz sabitlendi (ilk kayıt saati bilinmiyor) ':' · Maç öncesi kayıt ')+timeFormat.format(new Date(view.capturedAt*1000)));
    if(market==='half05'){
     const half=row.half;
     const known=Array.isArray(half)&&half.length===2&&half.every(n=>Number.isInteger(n)&&n>=0);
     item.append(known?' · İY '+half.join('–')+(half[0]+half[1]>0?' · Tuttu':' · Yattı'):' · İY sonucu bekleniyor');
    }
-  }else item.append(' · Maç öncesi kayıt doğrulanamadı');
+  }else item.append(Date.now()<Date.parse(row.kickoff)?' · Puan henüz sabitlenmedi':' · Maç öncesi kayıt saati yok');
   highScores.append(item);
  }
 }

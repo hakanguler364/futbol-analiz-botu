@@ -393,7 +393,7 @@ if(!all){
  }
 }
 return {
- capturedAt:saved?.captured_at||null,
+ capturedAt:saved?.captured_at||null, restored:!!saved?.restored,
  html:Object.entries(panels).filter(([key])=>all||enabled.includes(key)).map(([,html])=>html).join(''),
  scores,
  marketReady:Object.fromEntries(Object.keys(scores).map(key=>[key,marketReady[key]&&!marketRisk[key]])),
