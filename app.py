@@ -2068,7 +2068,7 @@ VERIFIED_H2H_RESULTS = {
 }
 
 
-def supplement_head_to_head(match, primary):
+def supplement_head_to_head(match, primary, *, verified_only=False):
     league = match.get("espn_league")
     team_key = italian_h2h_key if league == "ita.2" else archive_h2h_key
     home = team_key(match["homeTeam"].get("name"))
@@ -2083,13 +2083,15 @@ def supplement_head_to_head(match, primary):
     games = {game["date"]: game for game in source_games}
     changed = False
     supplemental_sources = set()
-    archive = [(row, "Football Charts (CC BY 4.0)") for row in football_charts_results(league)]
-    if league == "ita.2":
-        archive.extend((row, "openfootball Italy (CC0)") for row in openfootball_serie_b_results())
     country = (league or "").split(".", 1)[0]
-    for competition in OPENFOOTBALL_H2H:
-        if competition == league or competition.startswith(country + "."):
-            archive.extend((row, "openfootball (CC0)") for row in openfootball_h2h_rows(competition))
+    archive = []
+    if not verified_only:
+        archive.extend([(row, "Football Charts (CC BY 4.0)") for row in football_charts_results(league)])
+        if league == "ita.2":
+            archive.extend((row, "openfootball Italy (CC0)") for row in openfootball_serie_b_results())
+        for competition in OPENFOOTBALL_H2H:
+            if competition == league or competition.startswith(country + "."):
+                archive.extend((row, "openfootball (CC0)") for row in openfootball_h2h_rows(competition))
     for date, hosts, visitors, goals_home, goals_away, *half in VERIFIED_H2H_RESULTS.get(
         (country, *sorted((home, away))), ()
     ):
@@ -2098,9 +2100,10 @@ def supplement_head_to_head(match, primary):
         archive.append(({"date": date, "home": hosts, "away": visitors,
                          "ft_home": goals_home, "ft_away": goals_away,
                          "ht_home": half_home, "ht_away": half_away}, source))
-    if league in ("eng.1", "eng.2", "eng.3", "eng.4", "eng.fa", "eng.league_cup"):
-        archive.extend((row, ENGLISH_RESULTS_SOURCE) for row in english_h2h_rows(home, away))
-    archive.extend((row, WORLD_RESULTS_SOURCE) for row in world_h2h_rows(league, home, away))
+    if not verified_only:
+        if league in ("eng.1", "eng.2", "eng.3", "eng.4", "eng.fa", "eng.league_cup"):
+            archive.extend((row, ENGLISH_RESULTS_SOURCE) for row in english_h2h_rows(home, away))
+        archive.extend((row, WORLD_RESULTS_SOURCE) for row in world_h2h_rows(league, home, away))
     for row, archive_source in archive:
         day = row["date"]
         if not day or day >= cutoff:
@@ -2894,6 +2897,15 @@ class Handler(AccessHandler, http.server.BaseHTTPRequestHandler):
             pass
 
     def analysis_response(self, output):
+        league = (output.get("debug") or {}).get("espn_league")
+        if league == "fra.2" and output.get("sections") and output.get("date"):
+            home, away = (output.get(side) for side in ("home", "away"))
+            if {archive_h2h_key(home), archive_h2h_key(away)} == {"sochaux", "montpellier"}:
+                match = {"espn_league": league, "utcDate": output["date"],
+                         "homeTeam": {"name": home}, "awayTeam": {"name": away}}
+                sections = output["sections"]
+                history = supplement_head_to_head(match, sections.get("head_to_head_last10"), verified_only=True)
+                output = dict(output, sections=dict(sections, head_to_head_last10=history))
         output = league_card(output)
         if self.membership_path and not self.current_member["is_admin"]:
             return subscriber_analysis(output, self.current_panels)
