@@ -872,11 +872,6 @@ def iddaa_daily_bulletin(day):
             unique_rows[key] = row
     rows = list(unique_rows.values())
 
-    active = {}
-    league_ids = {}
-    for row in rows:
-        active.setdefault(iddaa_fixture_key(row["home"], row["away"]), []).append(row)
-        league_ids.setdefault(team_match_key(row["league"]), row["leagueId"])
     try:
         fixtures, _ = matches(day)
     except (OSError, ValueError, RuntimeError) as exc:
@@ -884,28 +879,47 @@ def iddaa_daily_bulletin(day):
         if bulletin_error:
             raise bulletin_error from exc
         return rows
+    league_codes = iddaa_league_codes()
+    provider_codes = {}
+    for match in fixtures:
+        name = iddaa_league_key(match.get("competition", {}).get("name"))
+        if name and match.get("espn_league"):
+            provider_codes.setdefault(name, set()).add(match["espn_league"])
+    for name, codes in provider_codes.items():
+        if len(codes) == 1:
+            league_codes.setdefault(name, next(iter(codes)))
+    active = {}
+    league_ids = {}
+    for row in rows:
+        name_key = iddaa_league_key(row["league"])
+        league_key = league_codes.get(name_key, name_key)
+        teams = iddaa_fixture_key(row["home"], row["away"])
+        active.setdefault((league_key, teams), []).append(row)
+        league_ids.setdefault(league_key, row["leagueId"])
     for match in fixtures:
         scores = final_scores(match)
         home, away = match["homeTeam"], match["awayTeam"]
         kickoff = fixture_kickoff(match["utcDate"])
+        league = match.get("competition", {}).get("name") or "Lig adı alınamadı"
+        name_key = iddaa_league_key(league)
+        league_key = match.get("espn_league") or league_codes.get(name_key, name_key)
         compatible = {
             row["id"]: row
             for home_name in (home.get("name"), home.get("shortName"))
             for away_name in (away.get("name"), away.get("shortName"))
-            for row in active.get(iddaa_fixture_key(home_name, away_name), ())
+            for row in active.get((league_key, iddaa_fixture_key(home_name, away_name)), ())
             if abs((kickoff - fixture_kickoff(row["kickoff"])).total_seconds()) <= 1800
         }
         if compatible:
             if len(compatible) == 1 and scores.get("full"):
                 next(iter(compatible.values())).update(score=scores["full"], half=scores.get("half"))
             continue
-        league = match.get("competition", {}).get("name") or "Lig adı alınamadı"
         league = {"Turkish Super Lig": "Türkiye Süper Lig", "Turkish 1. Lig": "Türkiye 1. Lig"}.get(league, league)
-        row = {"id": f"daily:{match['id']}", "leagueId": league_ids.get(team_match_key(league), league),
+        row = {"id": f"daily:{match['id']}", "leagueId": league_ids.setdefault(league_key, league),
                "league": league, "home": home["name"], "away": away["name"],
                "kickoff": kickoff.isoformat(), "score": scores.get("full"), "half": scores.get("half")}
         rows.append(row)
-        active.setdefault(iddaa_fixture_key(row["home"], row["away"]), []).append(row)
+        active.setdefault((league_key, iddaa_fixture_key(row["home"], row["away"])), []).append(row)
     return sorted(rows, key=lambda row: fixture_kickoff(row["kickoff"]))
 
 
@@ -944,6 +958,10 @@ def iddaa_league_codes():
         "Portekiz 1. Lig": "por.1", "Portekiz Premier Lig": "por.1",
         "Portuguese Primeira Liga": "por.1", "Portugal Portekiz 2. Lig": "por.2",
         "Rusya Premier Lig": "rus.1", "Indian Super League": "ind.1",
+        "Hindistan Süper Ligi": "ind.1",
+        "Northern Ireland NIFL Premiers": "nir.1", "Northern Irish Premiership": "nir.1",
+        "Cyprus 1.Lig": "cyp.1", "Cypriot First Division": "cyp.1",
+        "Nijerya Profesyonel Futbol Ligi": "nga.1", "Nigerian Professional League": "nga.1",
         "Brazilian Serie A": "bra.1", "Campeonato Brasileiro Série A": "bra.1",
         "Chilean Primera División": "chi.1", "Colombian Primera A": "col.1",
         "Argentine Liga Profesional de Fútbol": "arg.1",
