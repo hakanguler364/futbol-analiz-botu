@@ -835,7 +835,7 @@ def iddaa_team_key(name):
                "newcastleutdjets": "newcastlejets", "newcastleunitedjets": "newcastlejets",
                "shinnikyar": "shinnikyaroslavl", "sfcopava": "opava",
                "hearts": "heartofmidlothian", "dundeeutd": "dundeeunited",
-               "alsalibikhaet": "alsulaibikhat", "alqadsia": "alqadisiya"}
+               "alsalibikhaet": "alsulaibikhat", "alqadsia": "alqadisiya", "clubdeportivoeldense": "eldense"}
     normalized = team_match_key(re.sub(r"\b(?:FC|FK|SK|CF|AFC|AC|AS)\b", "", name or "", flags=re.I))
     return aliases.get(normalized, normalized)
 
@@ -2717,6 +2717,36 @@ def subscriber_analysis(output, panels):
     return {"status": output["status"], "view": view, "data_complete": output.get("data_complete", False)}
 
 
+def complete_bulletin_analysis(output, candidates):
+    league = output.get("debug", {}).get("espn_league")
+    teams = iddaa_fixture_key(output.get("home"), output.get("away"))
+    if not league or not all(teams) or teams[0] == teams[1]:
+        return output
+    try:
+        kickoff = fixture_kickoff(output["date"])
+    except (KeyError, TypeError, ValueError):
+        return output
+    verified = []
+    for candidate in candidates:
+        if candidate.get("debug", {}).get("espn_league") != league:
+            continue
+        if iddaa_fixture_key(candidate.get("home"), candidate.get("away")) != teams:
+            continue
+        try:
+            difference = abs((fixture_kickoff(candidate["date"]) - kickoff).total_seconds())
+        except (KeyError, TypeError, ValueError):
+            continue
+        if difference <= 300:
+            verified.append(candidate)
+    if len(verified) != 1:
+        return output
+    completed = dict(verified[0])
+    completed.pop("prematch", None)
+    if "prematch" in output:
+        completed["prematch"] = output["prematch"]
+    return completed
+
+
 def saved_match_analyses(db_path, scope, day, fixture_id=None):
     other_scope = "daily" if scope == "bulletin" else "bulletin"
     query = """SELECT scope, fixture_id, analysis FROM saved_match_analyses
@@ -2773,6 +2803,12 @@ def saved_match_analyses(db_path, scope, day, fixture_id=None):
                        VALUES (?,?,?,?,?,?,1) ON CONFLICT (match_day,fixture_id) DO NOTHING""",
                     (day,str(output["match_id"]),output["home"],output["away"],
                      snap["captured_at"],json.dumps(snap["picks"],ensure_ascii=False)))
+        if scope == "bulletin" and fixture_id is None:
+            candidates = [output for key, output in saved.items()
+                          if key.startswith("daily:") and output.get("data_complete")]
+            for key, output in saved.items():
+                if not key.startswith("daily:") and not output.get("data_complete"):
+                    saved[key] = complete_bulletin_analysis(output, candidates)
         return saved
 
 
@@ -2934,6 +2970,8 @@ class Handler(AccessHandler, http.server.BaseHTTPRequestHandler):
         bulletin = scope == "bulletin"
         if self.membership_path:
             saved = saved_match_analyses(self.membership_path, scope, day, raw_id).get(raw_id)
+            if bulletin and saved is not None and not saved.get("data_complete"):
+                saved = saved_match_analyses(self.membership_path, scope, day).get(raw_id, saved)
             if saved is not None:
                 if not bulletin:
                     CACHE[mid] = saved
