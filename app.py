@@ -834,6 +834,7 @@ def iddaa_team_key(name):
                "mbrouissat": "rouisset", "usmkhenchela": "khenchela",
                "newcastleutdjets": "newcastlejets", "newcastleunitedjets": "newcastlejets",
                "shinnikyar": "shinnikyaroslavl", "sfcopava": "opava",
+               "roundglasspunjab": "punjab",
                "hearts": "heartofmidlothian", "dundeeutd": "dundeeunited",
                "alsalibikhaet": "alsulaibikhat", "alqadsia": "alqadisiya", "clubdeportivoeldense": "eldense"}
     normalized = team_match_key(re.sub(r"\b(?:FC|FK|SK|CF|AFC|AC|AS)\b", "", name or "", flags=re.I))
@@ -2038,6 +2039,22 @@ def world_h2h_rows(league, home, away):
 
 # Dated results for competitions absent from the automated archives.
 VERIFIED_H2H_RESULTS = {
+    # Ligue 1 archives F1.csv (2009/10–2013/14), plus L’Équipe cup match reports.
+    ("fra", "montpellier", "sochaux"): (
+        ("2014-01-18", "sochaux", "montpellier", 0, 2, 0, 1),
+        ("2013-10-30", "sochaux", "montpellier", 1, 1, 1, 0),
+        ("2013-08-24", "montpellier", "sochaux", 2, 1, 1, 1),
+        ("2013-01-26", "montpellier", "sochaux", 2, 0, 2, 0),
+        ("2013-01-23", "montpellier", "sochaux", 2, 2, 1, 1),
+        ("2012-09-01", "sochaux", "montpellier", 1, 3, 0, 1),
+        ("2012-04-07", "montpellier", "sochaux", 2, 1, 1, 1),
+        ("2011-11-26", "sochaux", "montpellier", 1, 3, 0, 0),
+        ("2011-02-26", "sochaux", "montpellier", 0, 0, 0, 0),
+        ("2010-10-16", "montpellier", "sochaux", 2, 0, 2, 0),
+        ("2010-05-05", "sochaux", "montpellier", 0, 1, 0, 0),
+        ("2009-08-22", "montpellier", "sochaux", 2, 0, 0, 0),
+    ),
+
     ("esp", "celtafortuna", "realoviedo"): (
         ("2015-03-08", "celtafortuna", "realoviedo", 1, 4),
         ("2014-10-19", "realoviedo", "celtafortuna", 5, 1),
@@ -2073,13 +2090,14 @@ def supplement_head_to_head(match, primary):
     for competition in OPENFOOTBALL_H2H:
         if competition == league or competition.startswith(country + "."):
             archive.extend((row, "openfootball (CC0)") for row in openfootball_h2h_rows(competition))
-    for date, hosts, visitors, goals_home, goals_away in VERIFIED_H2H_RESULTS.get(
+    for date, hosts, visitors, goals_home, goals_away, *half in VERIFIED_H2H_RESULTS.get(
         (country, *sorted((home, away))), ()
     ):
+        half_home, half_away = half or (None, None)
+        source = "Football-Data.co.uk / L’Équipe" if country == "fra" else "Real Oviedo / BDFutbol / WorldFootball"
         archive.append(({"date": date, "home": hosts, "away": visitors,
                          "ft_home": goals_home, "ft_away": goals_away,
-                         "ht_home": None, "ht_away": None},
-                        "Real Oviedo / BDFutbol / WorldFootball"))
+                         "ht_home": half_home, "ht_away": half_away}, source))
     if league in ("eng.1", "eng.2", "eng.3", "eng.4", "eng.fa", "eng.league_cup"):
         archive.extend((row, ENGLISH_RESULTS_SOURCE) for row in english_h2h_rows(home, away))
     archive.extend((row, WORLD_RESULTS_SOURCE) for row in world_h2h_rows(league, home, away))
