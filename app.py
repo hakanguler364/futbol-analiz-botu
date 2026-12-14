@@ -926,6 +926,7 @@ def iddaa_league_codes():
         "İspanya La Liga": "esp.1", "İtalya Serie A": "ita.1",
         "İtalya Serie B": "ita.2", "Almanya Bundesliga": "ger.1",
         "Fransa Ligue 1": "fra.1", "Brezilya Serie A": "bra.1",
+        "Fransa Ligue 2": "fra.2", "French Ligue 2": "fra.2",
         "İsviçre Süper Ligi": "sui.1", "İsviçre Süper Lig": "sui.1",
         "Hollanda Eredivisie": "ned.1", "Hollanda 2. Lig": "ned.2",
         "Hollanda Eerste Divisie": "ned.2",
