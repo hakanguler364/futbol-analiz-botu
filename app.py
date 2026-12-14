@@ -969,6 +969,16 @@ def iddaa_league_codes():
         "Çekya 1. Lig": "cze.1", "Czech First League": "cze.1",
         "Portekiz 2. Lig": "por.2", "Portuguese Liga 2": "por.2",
         "Turkish Super Lig": "tur.1", "Turkish 1. Lig": "tur.2",
+        "Hırvatistan 1. HNL": "cro.1",
+        "Croatian First Football League": "cro.1",
+        "Greece Süper Ligi": "gre.1",
+        "Greek Super League": "gre.1",
+        "Polonya 1. Lig": "pol.2",
+        "Hollanda 1. Lig": "ned.2", "Dutch Keuken Kampioen Divisie": "ned.2",
+        "Çekya Premier Lig": "cze.1",
+        "English Premier League": "eng.1",
+        "French Ligue 1": "fra.1",
+        "Polish Ekstraklasa": "pol.1",
         "UEFA Şampiyonlar Ligi": "uefa.champions", "UEFA Champions League": "uefa.champions",
     })
     league_codes.update({name: code for code, (name, _) in SOCCERWAY_LEAGUES.items()})
