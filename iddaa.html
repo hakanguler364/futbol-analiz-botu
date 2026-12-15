@@ -4,10 +4,10 @@
 <style>
 /* SHARED_DASHBOARD_STYLES */
 main { width:100%;max-width:none }
-.bulletin { min-width:0 }
-.match-league { grid-column:1/-1;font-weight:700 }
-#leagueFilter { max-width:100% }
+.bulletin { display:grid;grid-template-columns:clamp(60px, 15vw, 96px) minmax(0,1fr);gap:8px;align-items:start }
 .bulletin > section { min-width:0 }
+.bulletin aside button { padding:6px 4px;text-align:center;font-size:12px }
+.bulletin aside { display:grid;gap:6px; position:sticky;top:8px;max-height:85vh;overflow:auto }
 .bulletin button { width:100%;text-align:left;margin:0;overflow-wrap:anywhere }
 .bulletin button[aria-pressed="true"], .bulletin .load-match { background:#087568;color:#fff }
 .bulletin summary { padding:6px 8px;cursor:pointer;font-size:13px;font-weight:500;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
@@ -32,9 +32,7 @@ main { width:100%;max-width:none }
 <span id="accountMessage" role="status"></span>
 </nav>
 <h1>İddaa Bülteni</h1>
-<label>Lig <select id="leagueFilter"><option value="">Tüm ligler</option></select></label>
-<label>Başlangıç tarihi <input type="date" id="day"></label>
-<p id="fixtureRange"></p>
+<label>Maç tarihi <input type="date" id="day"></label>
 <div class="bulletin-time-fields">
  <label>Başlangıç saati <input type="time" id="bulletinFrom"></label>
  <label>Bitiş saati <input type="time" id="bulletinTo"></label>
@@ -48,6 +46,7 @@ main { width:100%;max-width:none }
  <ul id="highScores"></ul>
 </section>
 <div class="bulletin">
+<div><h2>Ligler</h2><aside id="leagues" aria-label="Lig seçimi"></aside></div>
 <section aria-label="Maçlar"><h2>Maçlar</h2><div id="fixtures"></div></section>
 </div>
 </main>
@@ -59,7 +58,7 @@ const fromTime = document.getElementById('bulletinFrom');
 const toTime = document.getElementById('bulletinTo');
 let selectedLeague = '';
 const status = document.getElementById('status');
-const leagues = document.getElementById('leagueFilter');
+const leagues = document.getElementById('leagues');
 const fixtures = document.getElementById('fixtures');
 const timeFormat = new Intl.DateTimeFormat('tr-TR',{timeZone:'Europe/Istanbul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const dateFormat = new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Istanbul',year:'numeric',month:'2-digit',day:'2-digit'});
@@ -126,7 +125,7 @@ function matchesBulletinTime(row) {
 }
 
 function pendingAnalyses() {
- return rows.filter(row => (!selectedLeague || String(row.leagueId) === selectedLeague) && matchesBulletinTime(row) &&
+ return rows.filter(row => matchesBulletinTime(row) &&
   supportsBatchAnalysis(row) && !readyViews.has(row.id));
 }
 
@@ -151,11 +150,11 @@ function requestAnalysis(row, date, cache) {
  if (cache.has(row.id)) return cache.get(row.id);
  const pending = analysisQueue.then(() => {
   if (cache !== results) throw new Error('Bülten tarihi değişti.');
-  return get('/api/analyze/iddaa/' + encodeURIComponent(row.fixtureId) + '?date=' + encodeURIComponent(date));
+  return get('/api/analyze/iddaa/' + encodeURIComponent(row.id) + '?date=' + encodeURIComponent(date));
  })
   .then(data => {
    const view = data.view || analysisView(data, enabledPanels);
-   if (row.fixtureDay === date && cache === results && (view.hasAnalysisData || view.hasMatchHistory)) {
+   if (date === day.value && cache === results && (view.hasAnalysisData || view.hasMatchHistory)) {
     rememberAnalysis(row.id, view);
     visibleCards.get(row.id)?.(view);
     drawHighScores();
@@ -175,6 +174,7 @@ loadPending.addEventListener('click', async () => {
  if (bulkRunning) return;
  bulkRunning = true;
  fixtures.querySelectorAll(".load-match").forEach(button => { button.disabled = true; });
+ const date = day.value;
  const cache = results;
  const pending = pendingAnalyses();
  const batchSize = 5;
@@ -188,7 +188,7 @@ loadPending.addEventListener('click', async () => {
     if (!matchesBulletinTime(row)) continue;
     drawHighScores('Yükleniyor · ' + timeFormat.format(new Date(row.kickoff)) + ' · ' + row.home + ' – ' + row.away);
     try {
-     await requestAnalysis(row, row.fixtureDay, cache);
+     await requestAnalysis(row, date, cache);
     } catch (error) {
      failures += 1;
      if (!error.httpStatus || error.httpStatus === 429 || error.httpStatus >= 500) {
@@ -223,7 +223,7 @@ async function get(url, options) {
 }
 function render(selected) {
  selectedLeague = selected;
- leagues.value = selected;
+ for(const button of leagues.children) button.setAttribute('aria-pressed', String(button.dataset.league === selected));
  fixtures.replaceChildren();
  visibleCards.clear();
  const visible = rows.filter(row => matchesBulletinTime(row) && (!selected || String(row.leagueId) === selected));
@@ -236,20 +236,18 @@ function render(selected) {
   line.className = 'match-row';
   const kickoff = document.createElement('time');
   kickoff.dateTime = row.kickoff;
-  kickoff.textContent = row.fixtureDay.split('-').reverse().slice(0,2).join('.') + ' ' + timeFormat.format(new Date(row.kickoff));
-  const league = document.createElement('span');
-  league.className = 'match-league';
-  league.textContent = turkishLeagueName(row.league || 'Lig bilgisi yok');
+  kickoff.textContent = timeFormat.format(new Date(row.kickoff));
   const teams = document.createElement('span');
   teams.className = 'match-teams';
-  teams.textContent = row.home + ' – ' + row.away;
+  const leaguePrefix = turkishLeagueName(row.league || 'Lig bilgisi yok') + ' · ';
+  teams.textContent = leaguePrefix + row.home + ' – ' + row.away;
   const rowScore = document.createElement('strong');
   rowScore.className = 'match-score';
   const ready = document.createElement('span');
   ready.className = 'match-ready';
   ready.textContent = '✓ Hazır';
   ready.hidden = true;
-  line.append(league, kickoff, teams, ready, rowScore);
+  line.append(kickoff, teams, ready, rowScore);
   label.append(line);
   rowScore.setAttribute('aria-live', 'polite');
   function showScore(finalScore, half) {
@@ -269,10 +267,10 @@ function render(selected) {
   async function refreshScore() {
    if (Date.now() < Date.parse(row.kickoff)) return;
    try {
-    const {score, half} = await get('/api/iddaa-score/' + encodeURIComponent(row.fixtureId) +
+    const {score, half} = await get('/api/iddaa-score/' + encodeURIComponent(row.id) +
      '?date=' + encodeURIComponent(date));
     showScore(score, half);
-    if (row.fixtureDay === date) drawHighScores();
+    if (date === day.value) drawHighScores();
    } catch {
     // The score lookup is independent of the analysis button.
    }
@@ -287,10 +285,10 @@ function render(selected) {
   const output = document.createElement('div');
   output.setAttribute('aria-live','polite');
   const cache = results;
-  const date = row.fixtureDay;
+  const date = day.value;
   function show(view) {
    const rankedName = (name, rank) => Number.isInteger(rank) && rank > 0 ? rank + '. ' + name : name;
-   teams.textContent = rankedName(row.home, view.standings?.home) + ' – ' +
+   teams.textContent = leaguePrefix + rankedName(row.home, view.standings?.home) + ' – ' +
     rankedName(row.away, view.standings?.away);
    output.innerHTML = view.html || '';
    if (view.coverage?.length) {
@@ -375,59 +373,46 @@ async function load() {
  highScores.replaceChildren();
  highStatus.textContent = '';
  loadPending.disabled = true;
- leagues.replaceChildren(new Option('Tüm ligler', ''));
- leagues.disabled = true;
+ leagues.replaceChildren();
  fixtures.replaceChildren();
  status.textContent = 'Bülten yükleniyor…';
  try {
-  const start = new Date(day.value + 'T00:00:00Z');
-  if (!Number.isFinite(start.getTime())) throw new Error('Başlangıç tarihini seçin.');
-  const dates = Array.from({length:10}, (_, offset) =>
-   new Date(start.getTime() + offset * 86400000).toISOString().slice(0,10));
-  document.getElementById('fixtureRange').textContent = dates[0] + ' – ' + dates.at(-1);
+  const data = await get('/api/iddaa?date=' + encodeURIComponent(day.value));
+  if(current !== request) return;
   const under21 = /(?:^|[^a-z0-9])u[\s-]*21(?:$|[^a-z0-9])/i;
-  const failed = [];
-  let savedFailures = 0;
-  for (const date of dates) {
-   if (current !== request) return;
-   status.textContent = 'Bülten yükleniyor… ' + date;
-   let daily;
-   try {
-    const data = await get('/api/iddaa?date=' + encodeURIComponent(date));
-    daily = data.matches.filter(row =>
-     !['33472', '33807'].includes(String(row.leagueId)) &&
-     ![row.league, row.home, row.away].some(name => under21.test(name || ''))
-    ).map(row => ({...row, fixtureDay:date, fixtureId:row.id, id:date + ':' + row.id}));
-   } catch {
-    failed.push(date);
-    continue;
+  rows = data.matches.filter(row =>
+   !['33472', '33807'].includes(String(row.leagueId)) &&
+   ![row.league, row.home, row.away].some(name => under21.test(name || ''))
+  );
+  let savedMessage = '';
+  try {
+   const saved = await get('/api/iddaa-saved?date=' + encodeURIComponent(day.value));
+   if(current !== request) return;
+   for(const row of rows) {
+    const analysis = saved.analyses[String(row.id)];
+    if(!analysis) continue;
+    const view = analysis.view || analysisView(analysis, enabledPanels);
+    if((view.hasAnalysisData || view.hasMatchHistory)) rememberAnalysis(row.id, view);
    }
-   if (current !== request) return;
-   rows.push(...daily);
-   if (!daily.length) continue;
-   try {
-    const saved = await get('/api/iddaa-saved?date=' + encodeURIComponent(date));
-    if (current !== request) return;
-    for (const row of daily) {
-     const analysis = saved.analyses[String(row.fixtureId)];
-     if (!analysis) continue;
-     const view = analysis.view || analysisView(analysis, enabledPanels);
-     if (view.hasAnalysisData || view.hasMatchHistory) rememberAnalysis(row.id, view);
-    }
-   } catch {
-    savedFailures += 1;
-   }
+  } catch(error) {
+   if(current !== request) return;
+   savedMessage = 'Kayıtlı analizler açılamadı';
   }
-  if (current !== request) return;
-  rows.sort((a,b) => Date.parse(a.kickoff) - Date.parse(b.kickoff));
+  drawHighScores(savedMessage);
   const names = new Map(rows.map(row => [String(row.leagueId),turkishLeagueName(row.league)]));
-  leagues.disabled = false;
-  for (const [id,name] of [...names].sort((a,b) => a[1].localeCompare(b[1],'tr'))) {
-   leagues.add(new Option(name,id));
+  const options = [['','Tümü'], ...Array.from(names).sort((a,b)=>a[1].localeCompare(b[1],'tr'))];
+  for(const [id,name] of options) {
+   const button = document.createElement('button');
+   button.type = 'button';
+   button.dataset.league = id;
+   button.textContent = name;
+   button.title = name;
+   button.setAttribute('aria-label', name);
+   button.addEventListener('click', () => render(id));
+   leagues.append(button);
   }
-  render(names.has(selectedLeague) ? selectedLeague : '');
-  document.getElementById('fixtureRange').textContent += failed.length ? ' · Yüklenemeyen tarihler ' + failed.join(', ') : '';
-  drawHighScores(savedFailures ? 'Bazı kayıtlı analizler açılamadı' : '');
+  render('');
+  if(!rows.length) status.textContent = 'Bu tarih için bültende maç bulunamadı.';
  } catch(error) {
   if(current === request) status.textContent = error.message;
  }
@@ -440,10 +425,6 @@ document.getElementById('signOut').addEventListener('click', async () => {
 });
 day.value = dateFormat.format(new Date());
 day.addEventListener('change', load);
-leagues.addEventListener('change', () => {
- render(leagues.value);
- drawHighScores();
-});
 function updateBulletinTime() {
  render(selectedLeague);
  drawHighScores();
