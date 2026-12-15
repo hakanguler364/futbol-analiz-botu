@@ -11,10 +11,11 @@ main { width:100%;max-width:none }
 .bulletin button { width:100%;text-align:left;margin:0;overflow-wrap:anywhere }
 .bulletin button[aria-pressed="true"], .bulletin .load-match { background:#087568;color:#fff }
 .bulletin summary { padding:6px 8px;cursor:pointer;font-size:13px;font-weight:500;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
-.match-row { display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:6px;align-items:center;white-space:normal }
+.match-row { display:grid;grid-template-columns:auto auto minmax(0,1fr) auto auto;gap:6px;align-items:center;white-space:normal }
+.match-league { font-size:10px;font-weight:700;white-space:nowrap }
 .match-ready { color:#86efac;font-size:12px;font-weight:700;white-space:nowrap }
 .match-teams { min-width:0;overflow-wrap:anywhere }
-.match-score { grid-column:4;text-align:right;white-space:nowrap; color:#86efac;font-weight:700;font-variant-numeric:tabular-nums }
+.match-score { grid-column:5;text-align:right;white-space:nowrap; color:#86efac;font-weight:700;font-variant-numeric:tabular-nums }
 .bulletin details.card { margin:0 0 4px;padding:0;min-width:0 }
 .bulletin details[open] summary { white-space:normal;overflow-wrap:anywhere }
 .bulletin details > :not(summary) { margin:0 8px 6px;width:calc(100% - 16px) }
@@ -221,6 +222,21 @@ async function get(url, options) {
  }
  return data;
 }
+function abbreviateLeague(name) {
+ const key = name.toLocaleLowerCase('tr').replace(/\./g, '');
+ if (/^(türkiye )?süper lig(i)?$/.test(key)) return 'TR SL';
+ if (/^türkiye 1 lig(i)?$/.test(key)) return 'TR 1';
+ if (/serie [abc]$/.test(key)) return 'ITA ' + key.at(-1).toUpperCase();
+ if (/2\s*bundesliga$/.test(key)) return 'GER 2';
+ if (/bundesliga$/.test(key)) return 'GER 1';
+ if (/championship$/.test(key) && !/scottish|iskoç/.test(key)) return 'ENG CH';
+ if (/eredivisie$/.test(key)) return 'NED 1';
+ if (/^hollanda 2 lig(i)?$/.test(key)) return 'NED 2';
+ const words = name.match(/[\p{L}\d]+/gu) || [];
+ if (!words.length) return '—';
+ return (words.length === 1 ? words[0].slice(0, 5) :
+  words.slice(0, 5).map(word => word[0]).join('')).toLocaleUpperCase('tr');
+}
 function render(selected) {
  selectedLeague = selected;
  for(const button of leagues.children) button.setAttribute('aria-pressed', String(button.dataset.league === selected));
@@ -239,15 +255,20 @@ function render(selected) {
   kickoff.textContent = timeFormat.format(new Date(row.kickoff));
   const teams = document.createElement('span');
   teams.className = 'match-teams';
-  const leaguePrefix = turkishLeagueName(row.league || 'Lig bilgisi yok') + ' · ';
-  teams.textContent = leaguePrefix + row.home + ' – ' + row.away;
+  const leagueName = turkishLeagueName(row.league || '');
+  const leagueBadge = document.createElement('abbr');
+  leagueBadge.className = 'match-league';
+  leagueBadge.title = leagueName || 'Lig bilgisi yok';
+  leagueBadge.setAttribute('aria-label', leagueBadge.title);
+  leagueBadge.textContent = abbreviateLeague(leagueName);
+  teams.textContent = row.home + ' / ' + row.away;
   const rowScore = document.createElement('strong');
   rowScore.className = 'match-score';
   const ready = document.createElement('span');
   ready.className = 'match-ready';
   ready.textContent = '✓ Hazır';
   ready.hidden = true;
-  line.append(kickoff, teams, ready, rowScore);
+  line.append(leagueBadge, kickoff, teams, ready, rowScore);
   label.append(line);
   rowScore.setAttribute('aria-live', 'polite');
   function showScore(finalScore, half) {
@@ -288,7 +309,7 @@ function render(selected) {
   const date = day.value;
   function show(view) {
    const rankedName = (name, rank) => Number.isInteger(rank) && rank > 0 ? rank + '. ' + name : name;
-   teams.textContent = leaguePrefix + rankedName(row.home, view.standings?.home) + ' – ' +
+   teams.textContent = rankedName(row.home, view.standings?.home) + ' / ' +
     rankedName(row.away, view.standings?.away);
    output.innerHTML = view.html || '';
    if (view.coverage?.length) {
