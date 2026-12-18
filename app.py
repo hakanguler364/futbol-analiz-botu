@@ -207,9 +207,9 @@ def team_standings(match):
                        if str((entry.get("team") or {}).get("id")) == str(team_id)]
         else:
             team = match.get(side + "Team") or {}
-            names = {iddaa_team_key(team.get(field)) for field in ("name", "shortName")} - {""}
+            names = {league_team_key(team.get(field), league) for field in ("name", "shortName")} - {""}
             matched = [entry for entry in entries if names.intersection(
-                iddaa_team_key((entry.get("team") or {}).get(field))
+                league_team_key((entry.get("team") or {}).get(field), league)
                 for field in ("displayName", "shortDisplayName", "name"))]
 
         if len(matched) == 1 and league and re.fullmatch(r"[a-z]+\.\d+", league):
@@ -381,7 +381,7 @@ def soccerway_recent(match, side):
     league = match["espn_league"]
     team = match[side + "Team"]
     team_id = team.get("soccerway_id")
-    normalized_name = iddaa_team_key(team.get("name"))
+    normalized_name = league_team_key(team.get("name"), league)
     if not team_id and league == "ukr.1" and normalized_name in {
         "metalist1925", "metalist1925kharkiv",
     }:
@@ -400,7 +400,7 @@ def soccerway_recent(match, side):
         if team_id and team_id in teams:
             pos = teams.index(team_id)
         elif normalized_name:
-            names = [iddaa_team_key(event.get(field)) for field in ("CX", "AF")]
+            names = [league_team_key(event.get(field), league) for field in ("CX", "AF")]
             if names.count(normalized_name) != 1:
                 continue
             pos = names.index(normalized_name)
@@ -820,6 +820,7 @@ def iddaa_fixtures(day):
 def iddaa_team_key(name):
     aliases = {"unionstgilloise": "unionsaintgilloise",
                "bdortmund": "borussiadortmund", "bayer04leverkusen": "bayerleverkusen",
+               "bvb": "borussiadortmund", "borussiadortmund09": "borussiadortmund",
                "intermilan": "inter", "internazionale": "inter",
                "juventusturin": "juventus", "bayernmunich": "bayernmunchen",
                "wsgswarovskitirol": "wsgtirol", "tottenhamhotspur": "tottenham",
@@ -841,8 +842,8 @@ def iddaa_team_key(name):
     return aliases.get(normalized, normalized)
 
 
-def iddaa_fixture_key(home, away):
-    return iddaa_team_key(home), iddaa_team_key(away)
+def iddaa_fixture_key(home, away, league=None):
+    return league_team_key(home, league), league_team_key(away, league)
 
 
 def iddaa_daily_bulletin(day):
@@ -862,8 +863,9 @@ def iddaa_daily_bulletin(day):
             for expired in sorted(IDDAA_BULLETIN_ROWS)[:-7]:
                 del IDDAA_BULLETIN_ROWS[expired]
     unique_rows = {}
+    league_codes = iddaa_league_codes()
     for row in rows:
-        teams = iddaa_fixture_key(row["home"], row["away"])
+        teams = iddaa_fixture_key(row["home"], row["away"], league_codes.get(iddaa_league_key(row["league"])))
         key = (row["leagueId"], fixture_kickoff(row["kickoff"]), teams)
         previous = unique_rows.get(key)
         if previous is None or (
@@ -894,7 +896,7 @@ def iddaa_daily_bulletin(day):
     for row in rows:
         name_key = iddaa_league_key(row["league"])
         league_key = league_codes.get(name_key, name_key)
-        teams = iddaa_fixture_key(row["home"], row["away"])
+        teams = iddaa_fixture_key(row["home"], row["away"], league_key)
         active.setdefault((league_key, teams), []).append(row)
         league_ids.setdefault(league_key, row["leagueId"])
     for match in fixtures:
@@ -908,7 +910,7 @@ def iddaa_daily_bulletin(day):
             row["id"]: row
             for home_name in (home.get("name"), home.get("shortName"))
             for away_name in (away.get("name"), away.get("shortName"))
-            for row in active.get((league_key, iddaa_fixture_key(home_name, away_name)), ())
+            for row in active.get((league_key, iddaa_fixture_key(home_name, away_name, league_key)), ())
             if abs((kickoff - fixture_kickoff(row["kickoff"])).total_seconds()) <= 1800
         }
         if compatible:
@@ -920,7 +922,7 @@ def iddaa_daily_bulletin(day):
                "league": league, "home": home["name"], "away": away["name"],
                "kickoff": kickoff.isoformat(), "score": scores.get("full"), "half": scores.get("half")}
         rows.append(row)
-        active.setdefault((league_key, iddaa_fixture_key(row["home"], row["away"])), []).append(row)
+        active.setdefault((league_key, iddaa_fixture_key(row["home"], row["away"], league_key)), []).append(row)
     return sorted(rows, key=lambda row: fixture_kickoff(row["kickoff"]))
 
 
@@ -928,6 +930,10 @@ def iddaa_close_team_name(expected, candidate):
     from difflib import SequenceMatcher
 
     if min(len(expected), len(candidate)) < 8:
+        return False
+    # Do not fuzzily match a senior name to a reserve/youth variant.
+    if any(a != b for a, b in ((expected.endswith(marker), candidate.endswith(marker))
+                              for marker in ("b", "ii", "iii", "u19", "u21", "u23", "reserves", "women"))):
         return False
     # Keep numeric identifiers distinct, including youth and reserve teams.
     if re.findall(r"\d+", expected) != re.findall(r"\d+", candidate):
@@ -1016,10 +1022,10 @@ def iddaa_analysis_match(day, mid, *, allow_bulletin_history=False):
     if fixture is None:
         return None
     kickoff = datetime.datetime.fromisoformat(fixture["kickoff"])
-    expected = iddaa_fixture_key(fixture["home"], fixture["away"])
     league_codes = iddaa_league_codes()
     league_key = iddaa_league_key(fixture.get("league"))
     league = league_codes.get(league_key)
+    expected = tuple(league_team_key(fixture[side], league) for side in ("home", "away"))
     scopes = (league, None) if league in ESPN_LEAGUES else (None,)
     for scope in scopes:
         candidates, _ = matches(day, scope)
@@ -1041,7 +1047,7 @@ def iddaa_analysis_match(day, mid, *, allow_bulletin_history=False):
             if difference > 1800:
                 continue
             names = [
-                {iddaa_team_key(match[side + "Team"].get(field)) for field in ("name", "shortName")}
+                {league_team_key(match[side + "Team"].get(field), league) for field in ("name", "shortName")}
                 for side in ("home", "away")
             ]
             exact = [bool(wanted) and wanted in variants for wanted, variants in zip(expected, names)]
@@ -1082,7 +1088,7 @@ def egypt_season_fallback(name):
 def team_match_key(name):
     """Normalize provider spellings for matching, never change displayed names."""
     import unicodedata
-    value = str(name or "").casefold().replace("ø", "o").replace("æ", "ae").replace("ß", "ss")
+    value = str(name or "").casefold().replace("ı", "i").replace("ł", "l").replace("đ", "d").replace("ø", "o").replace("æ", "ae").replace("ß", "ss")
     value = unicodedata.normalize("NFKD", value)
     value = "".join(ch for ch in value if not unicodedata.combining(ch))
     key = re.sub(r"[^a-z0-9]", "", value)
@@ -1268,33 +1274,38 @@ def espn_halftime_scores(league, event_id, team_id):
         return None
     return None
 
-def espn_recent(match, side):
+def resolve_espn_team_id(match, side):
     league = match.get("espn_league")
     team_id = match.get(side + "_espn_id")
-    if not league:
+    if team_id or not league:
+        return team_id
+    wanted = {league_team_key(match.get(side + "Team", {}).get(field), league)
+              for field in ("name", "shortName")} - {""}
+    if not wanted:
         return None
-    if not team_id:
-        # Fixture-only entries have no ESPN ID. Resolve from the league's real roster.
-        try:
-            roster_url = "https://site.api.espn.com/apis/site/v2/sports/soccer/" + urllib.parse.quote(str(league), safe="") + "/teams?limit=500"
-            request = urllib.request.Request(roster_url, headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"})
-            with urllib.request.urlopen(request, timeout=10) as response:
-                roster = json.load(response)
-            entries = []
-            for sport in roster.get("sports") or []:
-                for group in sport.get("leagues") or []:
-                    entries.extend(group.get("teams") or [])
-            wanted = team_match_key(match.get(side + "Team", {}).get("name", ""))
-            candidates = [entry.get("team") or entry for entry in entries]
-            exact = [entry for entry in candidates if wanted and wanted in {
-                team_match_key(entry.get("displayName", "")),
-                team_match_key(entry.get("name", "")),
-                team_match_key(entry.get("shortDisplayName", ""))}]
-            if len(exact) == 1:
-                team_id = exact[0].get("id")
-        except (OSError, ValueError, TypeError, KeyError):
-            pass
-    if not team_id:
+    try:
+        roster_url = "https://site.api.espn.com/apis/site/v2/sports/soccer/" + urllib.parse.quote(str(league), safe="") + "/teams?limit=500"
+        roster = espn_history_json(roster_url, timeout=10)
+        ids = set()
+        for sport in roster.get("sports") or []:
+            for group in sport.get("leagues") or []:
+                for item in group.get("teams") or []:
+                    entry = item.get("team") or item
+                    names = {league_team_key(entry.get(field), league)
+                             for field in ("displayName", "name", "shortDisplayName")} - {""}
+                    if entry.get("id") and wanted.intersection(names):
+                        ids.add(str(entry["id"]))
+        if len(ids) == 1:
+            return next(iter(ids))
+    except (OSError, ValueError, TypeError, KeyError):
+        pass
+    return None
+
+
+def espn_recent(match, side):
+    league = match.get("espn_league")
+    team_id = resolve_espn_team_id(match, side)
+    if not league or not team_id:
         return None
     kickoff = datetime.datetime.fromisoformat(match["utcDate"].replace("Z", "+00:00"))
     # ESPN team schedule contains previous results and may be season-specific.
@@ -1389,7 +1400,7 @@ def recent_with_supplement(match, side, primary):
         return secondary
 
     def match_key(row):
-        opponent = team_match_key(row.get("opponent"))
+        opponent = league_team_key(row.get("opponent"), match.get("espn_league"))
         if not opponent:
             return None
         return row["date"], opponent, row["venue"], row["scored"], row["conceded"]
@@ -1546,7 +1557,27 @@ TEAM_HISTORY_ALIASES = {
               "alverca": "fcalverca", "vitoriadeguimaraes": "vitoriasc",
               "estrela": "estrelaamadora"},
     "tur.1": {"gaziantepfk": "gaziantep", "amedsfk": "amedspor"},
+    "tur.2": {"amedsfk": "amedspor"},
+    "eng.2": {"queensparkrangers": "qpr", "queensparkrangersfc": "qpr",
+              "coventrycity": "coventry", "ipswichtown": "ipswich"},
+    "ger.2": {"1fcnurnberg": "nurnberg", "fcnurnberg": "nurnberg",
+              "fckaiserslautern": "kaiserslautern", "1fckaiserslautern": "kaiserslautern"},
+    "fra.2": {"lemans": "lemansfc", "troyes": "estactroyes", "lorient": "fclorient",
+              "montpellierhsc": "montpellier", "fcsochauxmontbeliard": "sochaux"},
+    "pol.1": {"jagielloniabialystok": "jagiellonia", "pogonszczecin": "pogon"},
+    "rou.1": {"rapidbucuresti": "rapidbucharest", "fcrapid1923": "rapidbucharest",
+              "rapid1923": "rapidbucharest"},
 }
+
+
+def league_team_key(name, league=None):
+    """Exact canonical team identity, with aliases scoped to the league."""
+    raw = team_match_key(name)
+    normalized = iddaa_team_key(name)
+    aliases = TEAM_HISTORY_ALIASES.get(league, {})
+    scoped = {iddaa_team_key(k): iddaa_team_key(v) for k, v in aliases.items()}
+    key = iddaa_team_key(aliases.get(raw, normalized))
+    return scoped.get(key, key)
 
 
 def merge_open_matchday_recent(match, side, primary):
@@ -1559,11 +1590,8 @@ def merge_open_matchday_recent(match, side, primary):
     if len(venue_rows) >= 8 and all(valid_recent_half(row) is not None for row in venue_rows):
         return primary
 
-    aliases = TEAM_HISTORY_ALIASES.get(league, {})
-
     def history_key(name):
-        key = team_match_key(name)
-        return iddaa_team_key(aliases.get(key, name))
+        return league_team_key(name, league)
 
     team = history_key(match[side + "Team"].get("name", ""))
     if not team:
@@ -1639,8 +1667,8 @@ def merge_open_matchday_recent(match, side, primary):
 
 def espn_head_to_head(match):
     league = match.get("espn_league")
-    home_id, away_id = match.get("home_espn_id"), match.get("away_espn_id")
-    if not league or not home_id or not away_id:
+    home_id, away_id = (resolve_espn_team_id(match, side) for side in ("home", "away"))
+    if not league or not home_id or not away_id or str(home_id) == str(away_id):
         return None
     kickoff = datetime.datetime.fromisoformat(match["utcDate"].replace("Z", "+00:00"))
     team_urls = [
@@ -2205,9 +2233,9 @@ def analyze_uncached(match):
         errors = []
         try:
             if key == "head_to_head_last10":
-                value = espn_head_to_head(match) if match.get("source") == "ESPN" else sportsdb_head_to_head(match)
+                value = espn_head_to_head(match) if match.get("espn_league") else sportsdb_head_to_head(match)
                 # Try a second source whenever the general last-10 sample is incomplete.
-                if match.get("source") == "ESPN" and (not value or value.get("count", 0) < 10
+                if match.get("espn_league") and (not value or value.get("count", 0) < 10
                     or (value.get("venue_last5") or {}).get("count", 0) < 5):
                     try:
                         alternative = sportsdb_head_to_head(match.get("sportsdb_fallback_match") or match)
