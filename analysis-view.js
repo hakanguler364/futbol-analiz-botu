@@ -55,7 +55,7 @@ function matchResultPanel(scores){
  return '<div class="panel full"><h3>🏆 Maç Sonucu (90 Dakika)</h3>'+matchResultCards(scores)+'</div>';
 }
 
-function predictionColor(p){return p>=80?'#34e981':'#ff7889';}
+function predictionColor(p){return p>=50?'#34e981':'#ff7889';}
 function analysisView(r, enabled, archive=null, fixture=null) {
 const a=r.sections?.home_last5,b=r.sections?.away_last5;
 const h=r.sections?.head_to_head_last10;
