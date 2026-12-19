@@ -307,8 +307,10 @@ html,body,button,input,select,textarea,table,pre{font-family:Inter,system-ui,-ap
 <div id="recommendationSummary" role="status"></div>
 <div class="card">
  <h4>Sonucu kesinleşmiş kayıtları puana göre incele</h4>
- <label for="historyScoreFilter">Tam puan (ör. 80)</label>
- <input id="historyScoreFilter" type="number" min="0" max="100" step="any" placeholder="Tüm puanlar" oninput="applyHistoricalScoreFilter()">
+ <label for="historyScoreFilter">Puan seç</label>
+ <select id="historyScoreFilter" onchange="applyHistoricalScoreFilter()">
+  <option value="">Tüm puanlar</option>
+ </select>
  <label for="historyScoreSort">Sıralama</label>
  <select id="historyScoreSort" onchange="applyHistoricalScoreFilter()">
   <option value="original">Kayıt sırası</option>
@@ -638,20 +640,32 @@ function historicalScoreSelection(records, exact, sort){
  if(sort === 'asc') selected.sort((a,b)=>a.score-b.score || a.order-b.order);
  return selected;
 }
+function availableHistoricalScores(records){
+ return [...new Set(records.filter(r=>r.completed && Number.isFinite(r.score)).map(r=>r.score))].sort((a,b)=>b-a);
+}
+function updateHistoricalScoreOptions(records){
+ const input=el('historyScoreFilter'), previous=input.value;
+ const choices=availableHistoricalScores(records);
+ const options=[new Option('Tüm puanlar',''),...choices.map(score=>new Option(score+' puan',String(score)))];
+ input.replaceChildren(...options);
+ input.value=choices.some(score=>String(score)===previous) ? previous : '';
+}
 function applyHistoricalScoreFilter(){
  const list = el('recommendationRows'), input = el('historyScoreFilter');
- const exact = input.value, sort = el('historyScoreSort').value;
+ const sort = el('historyScoreSort').value;
  const status = el('historyScoreStatus');
  const records = Array.from(list.children).map(item=>({
   item, completed: item.dataset.completed === 'true',
   score: item.dataset.score === '' ? NaN : Number(item.dataset.score),
   order: Number(item.dataset.order), outcome: item.dataset.outcome
  })).sort((a,b)=>a.order-b.order);
- const selected = input.validity.badInput || !input.validity.valid ? [] : historicalScoreSelection(records, exact, sort);
+ updateHistoricalScoreOptions(records);
+ const exact = input.value;
+ const selected = historicalScoreSelection(records, exact, sort);
  const show = new Set(selected.map(r=>r.item));
  records.forEach(r=>{r.item.style.display = show.has(r.item) ? '' : 'none';});
  selected.forEach(r=>list.append(r.item));
- if(exact === '' && sort === 'original' && input.validity.valid){
+ if(exact === '' && sort === 'original'){
   status.textContent = 'Tüm arşiv kayıtları gösteriliyor.';
   return;
  }
