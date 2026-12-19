@@ -2639,7 +2639,7 @@ def recommendation_scores(day, item, scores):
     return merge_final_scores(scores, confirmed) if confirmed else scores
 
 
-def refresh_recommendation_scores(day, archived):
+def refresh_recommendation_scores(day, archived, category_records=(), canonical_by_id=None):
     def index_fixtures(items):
         return {
             str(fixture_id): match
@@ -2649,6 +2649,29 @@ def refresh_recommendation_scores(day, archived):
 
     items, _ = matches(day)
     fixtures = index_fixtures(items)
+    # A bulletin-only fixture can later become available from the result provider.
+    # Match only a unique same-league, same-team fixture within five minutes.
+    for record in category_records:
+        fixture_id = record["fixture_id"]
+        if fixture_id in fixtures or not record.get("league"):
+            continue
+        league = record["league"]
+        wanted = iddaa_fixture_key(record["home"], record["away"], league)
+        kickoff = fixture_kickoff(record["kickoff"])
+        found = {}
+        for match in items:
+            if match.get("espn_league") != league:
+                continue
+            if abs((fixture_kickoff(match["utcDate"]) - kickoff).total_seconds()) > 300:
+                continue
+            names = [{league_team_key(match[side + "Team"].get(field), league)
+                      for field in ("name", "shortName")} for side in ("home", "away")]
+            if all(name and name in options for name, options in zip(wanted, names)):
+                found[str(match["id"])] = match
+        if len(found) == 1:
+            fixtures[fixture_id] = next(iter(found.values()))
+    if canonical_by_id is not None:
+        canonical_by_id.update({fixture_id: str(match["id"]) for fixture_id, match in fixtures.items()})
     by_league = {}
     require_full_refresh = False
     for item in archived:
@@ -2699,6 +2722,101 @@ def refresh_recommendation_scores(day, archived):
     return scores_by_id, kickoff_by_id, len(updated if require_full_refresh else items)
 
 
+# Keep the bulletin categories separate from the older system recommendation report.
+BULLETIN_CATEGORIES = (
+    ("half05", "İY 0,5 Üst", 80, True),
+    ("over15", "1,5 Üst", 80, True),
+    ("ms1", "MS 1", 60, False),
+    ("ms0", "MS 0", 60, False),
+    ("ms2", "MS 2", 60, False),
+)
+
+
+def bulletin_category_records(db_path, day):
+    """Read the original, persisted pre-kickoff snapshots without re-analyzing."""
+    with closing(membership.connect(db_path)) as db:
+        saved = db.execute(
+            "SELECT analysis FROM saved_match_analyses WHERE match_day=?", (day,)
+        ).fetchall()
+    records = {}
+    for row in saved:
+        try:
+            analysis = json.loads(row["analysis"])
+            snapshot = analysis["prematch"]
+            kickoff = fixture_kickoff(analysis["date"])
+            captured = snapshot["captured_at"]
+            if not (0 < captured < kickoff.timestamp()) or kickoff_day(analysis["date"]).isoformat() != day:
+                continue
+            fixture_id = str(analysis["match_id"])
+            if not analysis.get("home") or not analysis.get("away"):
+                continue
+            selections = {}
+            for key, market, threshold, inclusive in BULLETIN_CATEGORIES:
+                raw = snapshot["scores"].get(key)
+                if not snapshot["ready"].get(key) or type(raw) not in (int, float) or not 0 <= raw <= 100:
+                    continue
+                points = int(raw + 0.5)  # same nonnegative rounding as Math.round in the bulletin
+                if points >= threshold if inclusive else points > threshold:
+                    selections[market] = points
+            # Prefer the earliest snapshot even when it contained no eligible categories.
+            previous = records.get(fixture_id)
+            if previous is not None and previous["captured_at"] <= captured:
+                continue
+            records[fixture_id] = {
+                "fixture_id": fixture_id, "home": analysis["home"], "away": analysis["away"],
+                "kickoff": kickoff.isoformat(), "captured_at": captured,
+                "league": analysis.get("debug", {}).get("espn_league"),
+                "selections": json.dumps(selections, ensure_ascii=False),
+            }
+        except (KeyError, TypeError, ValueError, OverflowError):
+            continue
+    return [record for record in records.values() if json.loads(record["selections"])]
+
+
+def bulletin_category_report(db_path, day, archived, scores_by_id, canonical_by_id):
+    """Persist confirmed scores; absent or unverifiable results stay pending."""
+    chosen = {}
+    for record in sorted(archived, key=lambda r: (r["captured_at"], r["fixture_id"])):
+        key = canonical_by_id.get(record["fixture_id"], record["fixture_id"])
+        chosen.setdefault(key, record)
+    rows = []
+    with closing(membership.connect(db_path)) as db, db:
+        cached = {row["fixture_id"]: json.loads(row["scores"]) for row in db.execute(
+            "SELECT fixture_id, scores FROM bulletin_category_results WHERE match_day=?", (day,)
+        ).fetchall()}
+        for key, record in chosen.items():
+            fixture_id = record["fixture_id"]
+            scores = {period: tuple(pair) if pair is not None else None
+                      for period, pair in cached.get(fixture_id, {}).items()}
+            fresh = scores_by_id.get(fixture_id, {})
+            if time.time() >= fixture_kickoff(record["kickoff"]).timestamp() and fresh.get("full") is not None:
+                scores = merge_final_scores(fresh, scores)
+                if json.loads(json.dumps(scores)) != cached.get(fixture_id):
+                    db.execute(
+                        """INSERT INTO bulletin_category_results (match_day, fixture_id, scores)
+                           VALUES (?,?,?) ON CONFLICT (match_day, fixture_id)
+                           DO UPDATE SET scores=excluded.scores""",
+                        (day, fixture_id, json.dumps(scores)),
+                    )
+            for market, points in json.loads(record["selections"]).items():
+                rows.append({"market": market, "points": points, "home": record["home"],
+                             "away": record["away"], "kickoff": record["kickoff"],
+                             "captured_at": record["captured_at"],
+                             "hit": recommendation_result(market, scores),
+                             "full_score": scores.get("full"), "half_score": scores.get("half")})
+    categories = []
+    for _, market, threshold, inclusive in BULLETIN_CATEGORIES:
+        selected = sorted((row for row in rows if row["market"] == market), key=lambda row: row["kickoff"])
+        hits = sum(row["hit"] is True for row in selected)
+        misses = sum(row["hit"] is False for row in selected)
+        categories.append({"market": market, "threshold": threshold, "inclusive": inclusive,
+                           "total": len(selected), "hits": hits, "misses": misses,
+                           "pending": len(selected) - hits - misses,
+                           "accuracy": round(100 * hits / (hits + misses), 1) if hits + misses else None,
+                           "rows": selected})
+    return categories
+
+
 def recommendation_report(db_path, day):
     with closing(membership.connect(db_path)) as db:
         records = db.execute(
@@ -2708,10 +2826,22 @@ def recommendation_report(db_path, day):
     # Older records do not contain evidence of the pre-kickoff data quality check.
     archived = [item for item in records if item["data_verified"] == 1]
     unverified_matches = len(records) - len(archived)
+    category_records = bulletin_category_records(db_path, day)
+    canonical_by_id = {}
+    combined = {}
+    for item in [*archived, *category_records]:
+        fixture_id = item["fixture_id"]
+        if fixture_id not in combined:
+            combined[fixture_id] = dict(item)
+        else:
+            combined[fixture_id]["selections"] = json.dumps({
+                **json.loads(combined[fixture_id]["selections"]), **json.loads(item["selections"])
+            }, ensure_ascii=False)
     scores_by_id, kickoff_by_id = {}, {}
-    if archived and day <= istanbul_today().isoformat():
+    if combined and day <= istanbul_today().isoformat():
         with RESULT_REFRESH_LOCKS.setdefault(day, Lock()):
-            scores_by_id, kickoff_by_id, total_matches = refresh_recommendation_scores(day, archived)
+            scores_by_id, kickoff_by_id, total_matches = refresh_recommendation_scores(
+                day, list(combined.values()), category_records, canonical_by_id)
     else:
         fixtures, _ = matches(day)
         total_matches = len(fixtures)
@@ -2734,7 +2864,8 @@ def recommendation_report(db_path, day):
     return {"rows": rows, "hits": hits, "misses": misses, "pending": len(rows) - hits - misses,
             "accuracy": round(100 * hits / (hits + misses), 1) if hits + misses else None,
             "total_matches": total_matches, "predicted_matches": predicted_matches,
-            "unverified_matches": unverified_matches}
+            "unverified_matches": unverified_matches,
+            "categories": bulletin_category_report(db_path, day, category_records, scores_by_id, canonical_by_id)}
 
 
 def analysis_context():
@@ -2759,6 +2890,12 @@ def complete_match_data(output):
 
 def initialize_data_audit(db_path):
     with closing(membership.connect(db_path)) as db, db:
+        db.execute("""CREATE TABLE IF NOT EXISTS bulletin_category_results (
+            match_day TEXT NOT NULL,
+            fixture_id TEXT NOT NULL,
+            scores TEXT NOT NULL,
+            PRIMARY KEY (match_day, fixture_id)
+        )""")
         db.execute("""CREATE TABLE IF NOT EXISTS match_data_audit_v2 (
             match_day TEXT NOT NULL,
             fixture_id TEXT NOT NULL,
