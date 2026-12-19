@@ -2648,6 +2648,7 @@ def refresh_recommendation_scores(day, archived, category_records=(), canonical_
         }
 
     items, _ = matches(day)
+    total_count = len(items)
     fixtures = index_fixtures(items)
     # A bulletin-only fixture can later become available from the result provider.
     # Match only a unique same-league, same-team fixture within five minutes.
@@ -2688,6 +2689,7 @@ def refresh_recommendation_scores(day, archived, category_records=(), canonical_
 
     if require_full_refresh:
         updated, _ = matches(day, max_age=RESULT_REFRESH_SECONDS)
+        total_count = len(updated)
         fixtures.update(index_fixtures(updated))
     scores_by_id = {fixture_id: final_scores(match) for fixture_id, match in fixtures.items()}
     kickoff_by_id = {fixture_id: match.get("utcDate") for fixture_id, match in fixtures.items()}
@@ -2719,7 +2721,7 @@ def refresh_recommendation_scores(day, archived, category_records=(), canonical_
                     half = None
             scores = dict(scores, half=half)
         scores_by_id[fixture_id] = scores
-    return scores_by_id, kickoff_by_id, len(updated if require_full_refresh else items)
+    return scores_by_id, kickoff_by_id, total_count
 
 
 # Keep the bulletin categories separate from the older system recommendation report.
@@ -2773,22 +2775,72 @@ def bulletin_category_records(db_path, day):
     return [record for record in records.values() if json.loads(record["selections"])]
 
 
+# These are alternate names visible for the same fixtures in the bulletin.
+CATEGORY_TEAM_ALIASES = {
+    "eng.2": {"birmingham": "birminghamcity", "westham": "westhamunited",
+              "charlton": "charltonathletic", "preston": "prestonnorthend",
+              "bolton": "boltonwanderers", "barnsley": "barnsley",
+              "huddersfield": "huddersfieldtown", "northampton": "northamptontown",
+              "wolverhampton": "wolverhamptonwanderers"},
+    "eng.3": {"birmingham": "birminghamcity", "westham": "westhamunited",
+              "wimbledon": "wimbledon", "oxford": "oxfordunited", "bradford": "bradfordcity",
+              "plymouth": "plymouthargyle", "mansfield": "mansfieldtown",
+              "stockport": "stockportcounty", "mkdons": "miltonkeynesdons",
+              "wigan": "wiganathletic", "peterborough": "peterboroughunited",
+              "wycombe": "wycombewanderers", "doncaster": "doncasterrovers"},
+    "eng.4": {"accrington": "accringtonstanley", "gillingham": "gillingham",
+              "cheltenham": "cheltenhamtown", "newport": "newportcounty",
+              "rotherham": "rotherhamunited", "tranmere": "tranmererovers",
+              "shrewsbury": "shrewsburytown"},
+    "ger.1": {"elversberg": "sv07elversberg", "svelversberg": "sv07elversberg",
+              "hamburg": "hamburgersv", "hamburgsv": "hamburgersv"},
+}
+
+
+def category_fixture_identity(record):
+    league = record.get("league")
+    if not league:
+        return None
+    aliases = CATEGORY_TEAM_ALIASES.get(league, {})
+    def key(name):
+        raw = team_match_key(name)
+        return aliases.get(raw, league_team_key(name, league))
+    teams = tuple(key(record[side]) for side in ("home", "away"))
+    if not all(teams) or teams[0] == teams[1]:
+        return None
+    return (league, *teams, int(fixture_kickoff(record["kickoff"]).timestamp() // 60))
+
+
 def bulletin_category_report(db_path, day, archived, scores_by_id, canonical_by_id):
     """Persist confirmed scores; absent or unverifiable results stay pending."""
     chosen = {}
+    identities = {}
     for record in sorted(archived, key=lambda r: (r["captured_at"], r["fixture_id"])):
         key = canonical_by_id.get(record["fixture_id"], record["fixture_id"])
-        chosen.setdefault(key, record)
+        identity = category_fixture_identity(record)
+        if identity is not None:
+            key = identities.setdefault(identity, key)
+        chosen.setdefault(key, []).append(record)
     rows = []
     with closing(membership.connect(db_path)) as db, db:
         cached = {row["fixture_id"]: json.loads(row["scores"]) for row in db.execute(
             "SELECT fixture_id, scores FROM bulletin_category_results WHERE match_day=?", (day,)
         ).fetchall()}
-        for key, record in chosen.items():
+        for key, group in chosen.items():
+            record = group[0]
             fixture_id = record["fixture_id"]
             scores = {period: tuple(pair) if pair is not None else None
                       for period, pair in cached.get(fixture_id, {}).items()}
-            fresh = scores_by_id.get(fixture_id, {})
+            # A different provider's duplicate may carry the confirmed score.
+            fresh = {}
+            for alternate in group:
+                candidate = scores_by_id.get(alternate["fixture_id"], {})
+                if candidate.get("full") is None:
+                    continue
+                if fresh.get("full") is not None and fresh["full"] != candidate["full"]:
+                    fresh = {}
+                    break
+                fresh = merge_final_scores(candidate, fresh)
             if time.time() >= fixture_kickoff(record["kickoff"]).timestamp() and fresh.get("full") is not None:
                 scores = merge_final_scores(fresh, scores)
                 if json.loads(json.dumps(scores)) != cached.get(fixture_id):
