@@ -635,7 +635,7 @@ async function loadRecommendationResults(manual = false){
   keepPolling = keepPolling && (report.pending > 0 || date === localDate());
   const total = report.rows.length;
   const title = document.createElement('strong');
-  title.textContent = 'Toplam tahmin sayısı: '+total;
+  title.textContent = 'Arşivde kayıtlı tahmin: '+(report.recorded_selections ?? total)+' · Değerlendirilen kayıt: '+total;
   const coverage = document.createElement('div');
   coverage.className = 'muted';
   coverage.textContent = date+' · Fikstür: '+(report.total_matches || '—')+' maç · Bu kutudaki öneriler: '+report.predicted_matches+' maç';
@@ -643,7 +643,7 @@ async function loadRecommendationResults(manual = false){
   if(report.unverified_matches){
    const unverified = document.createElement('div');
    unverified.className = 'muted';
-   unverified.textContent = report.unverified_matches+' eski maç kaydı doğrulama bekliyor veya maç öncesi doğrulanamadığı için rapor dışında.';
+   unverified.textContent = report.unverified_matches+' maçın kaydı aşağıda korunuyor; doğrulanmadığı için başarı yüzdesine katılmıyor.';
    summary.append(unverified);
   }
   if(total){
@@ -692,7 +692,18 @@ async function loadRecommendationResults(manual = false){
    item.append(details,badge);
    rows.append(item);
   }
-  el('recommendationRows').replaceChildren(rows);
+  for(const row of (report.unverified_rows || [])){
+    const item = document.createElement('li');
+    const details = document.createElement('span');
+    details.className = 'recommendation-match';
+    details.textContent = row.home+' - '+row.away+' · '+row.market+' · '+row.points+' puan';
+    const badge = document.createElement('b');
+    badge.className = 'recommendation-badge recommendation-pending';
+    badge.textContent = 'Doğrulanmamış arşiv kaydı';
+    item.append(details,badge);
+    rows.append(item);
+   }
+   el('recommendationRows').replaceChildren(rows);
  }catch(e){
   if(request === recommendationRequest && !el('recommendationRows').childElementCount){
    summary.textContent = keepPolling ? 'Sonuçlar alınamadı. Otomatik olarak yeniden denenecek.' : 'Öneri sonuçları alınamadı.';
