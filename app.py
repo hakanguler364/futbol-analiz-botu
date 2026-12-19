@@ -2588,11 +2588,9 @@ def archive_recommendations(db_path, match, output):
         db.execute(
             """INSERT INTO recommendation_archive
                (match_day, fixture_id, home, away, captured_at, selections, data_verified)
-               VALUES (?, ?, ?, ?, ?, ?, 1) ON CONFLICT (match_day, fixture_id) DO UPDATE SET
-                   home=excluded.home, away=excluded.away, captured_at=excluded.captured_at,
-                   selections=excluded.selections, data_verified=excluded.data_verified
-               WHERE recommendation_archive.data_verified=0""",
-            (day, str(match["id"]), output["home"], output["away"], int(captured_at), selections),
+               VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (match_day, fixture_id) DO NOTHING""",
+            (day, str(match["id"]), output["home"], output["away"], int(captured_at), selections,
+             0 if snapshot.get("restored") or not output.get("data_complete") else 1),
         )
 
 
@@ -2679,7 +2677,12 @@ def recommendation_report(db_path, day):
         ).fetchall()
     # Older records do not contain evidence of the pre-kickoff data quality check.
     archived = [item for item in records if item["data_verified"] == 1]
-    unverified_matches = len(records) - len(archived)
+    unverified = [item for item in records if item["data_verified"] != 1]
+    unverified_matches = len(unverified)
+    unverified_rows = [
+        {"home": item["home"], "away": item["away"], "market": market, "points": points}
+        for item in unverified for market, points in json.loads(item["selections"]).items()
+    ]
     scores_by_id, kickoff_by_id = {}, {}
     if archived and day <= istanbul_today().isoformat():
         with RESULT_REFRESH_LOCKS.setdefault(day, Lock()):
@@ -2706,7 +2709,8 @@ def recommendation_report(db_path, day):
     return {"rows": rows, "hits": hits, "misses": misses, "pending": len(rows) - hits - misses,
             "accuracy": round(100 * hits / (hits + misses), 1) if hits + misses else None,
             "total_matches": total_matches, "predicted_matches": predicted_matches,
-            "unverified_matches": unverified_matches}
+            "unverified_matches": unverified_matches, "unverified_rows": unverified_rows,
+            "recorded_selections": len(rows) + len(unverified_rows)}
 
 
 def analysis_context():
@@ -2850,7 +2854,7 @@ def saved_match_analyses(db_path, scope, day, fixture_id=None):
                 db.execute(
                     """INSERT INTO recommendation_archive
                        (match_day,fixture_id,home,away,captured_at,selections,data_verified)
-                       VALUES (?,?,?,?,?,?,1) ON CONFLICT (match_day,fixture_id) DO NOTHING""",
+                       VALUES (?,?,?,?,?,?,0) ON CONFLICT (match_day,fixture_id) DO NOTHING""",
                     (day,str(output["match_id"]),output["home"],output["away"],
                      snap["captured_at"],json.dumps(snap["picks"],ensure_ascii=False)))
         if scope == "bulletin" and fixture_id is None:
