@@ -752,7 +752,9 @@ async function analyze(match, date, current, saved){
  try{
   const response=saved || await api('/api/analyze/'+encodeURIComponent(id)+'?date='+encodeURIComponent(date),{signal:controller.signal});
   if(current!==runId)return;
-  const view=response.view||analysisView(response,null,null,match);
+  // Saved server-rendered HTML may use an older card layout. Re-render from saved
+  // statistics locally without requesting fresh match data or changing predictions.
+  const view=response.sections ? analysisView(response,null,null,match) : (response.view||analysisView(response,null,null,match));
   results[id]={...view,dataComplete:response.data_complete};
   if(view.counts){
    const missingScores=(view.insufficient||[]).filter(key=>['ms1','ms0','ms2','half05'].includes(key))
