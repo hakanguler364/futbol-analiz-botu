@@ -304,6 +304,9 @@ html,body,button,input,select,textarea,table,pre{font-family:Inter,system-ui,-ap
 <section class="card" id="recommendationResults" hidden>
 <h3>Sistem Önerisi Sonuçları</h3>
 <button type="button" onclick="loadRecommendationResults(true)">Sonuçları şimdi yenile</button>
+<h4>Uygun Tahminler · Tuttu / Yattı</h4>
+<div id="categoryResults" role="region" aria-label="Beş kategorinin sonuçları"></div>
+<h4>Diğer sistem önerileri</h4>
 <div id="recommendationSummary" role="status"></div>
 <ul id="recommendationRows"></ul>
 </section>
@@ -617,6 +620,59 @@ function recentRecommendationDay(date){
  const yesterday = new Date(Date.parse(today+'T00:00:00Z') - 86400000).toISOString().slice(0,10);
  return date === today || date === yesterday;
 }
+function drawCategoryResults(categories){
+ const container = el('categoryResults');
+ const opened = new Set(Array.from(container.querySelectorAll('details[open]'), item => item.dataset.market));
+ const fragment = document.createDocumentFragment();
+ const titles = {'İY 0,5 Üst':'İlk Yarı 0.5 ÜST', '1,5 Üst':'Maç Sonucu 1.5 ÜST',
+                 'MS 1':'Maç Sonucu 1', 'MS 0':'Maç Sonucu 0', 'MS 2':'Maç Sonucu 2'};
+ for(const category of categories || []){
+  const details = document.createElement('details');
+  details.dataset.market = category.market;
+  details.open = opened.has(category.market);
+  details.style.cssText = 'width:100%;box-sizing:border-box;border:1px solid #526785;border-radius:9px;margin:8px 0;padding:10px';
+  const summary = document.createElement('summary');
+  summary.style.cssText = 'cursor:pointer;font-weight:bold;line-height:1.6';
+  summary.append(titles[category.market] || category.market,' · '+category.total+' tahmin');
+  const counts = document.createElement('div');
+  counts.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;font-weight:normal';
+  for(const [label,n,state] of [['✓ Tuttu',category.hits,'hit'],['✕ Yattı',category.misses,'miss'],['Bekleyen',category.pending,'pending']]){
+   const chip = document.createElement('span');
+   chip.className = 'recommendation-badge recommendation-'+state;
+   chip.textContent = label+' '+n;
+   counts.append(chip);
+  }
+  const accuracy = document.createElement('span');
+  accuracy.textContent = 'Başarı: '+(category.accuracy===null?'—':'%'+category.accuracy);
+  counts.append(accuracy);
+  summary.append(counts);
+  details.append(summary);
+  if(!category.rows.length){
+   const empty = document.createElement('p');
+   empty.textContent = 'Maç öncesi kayıt yok.';
+   details.append(empty);
+  } else {
+   const list = document.createElement('ul');
+   list.style.cssText='padding:4px 0;list-style:none;margin:0';
+   for(const row of category.rows){
+    const item = document.createElement('li');
+    item.style.cssText='padding:8px 0;border-top:1px solid #526785;display:grid;gap:4px';
+    const match = document.createElement('span');
+    match.textContent = kickoffTR(row.kickoff,'--:--')+' · '+row.home+' – '+row.away+' · '+row.points+' puan';
+    const state = row.hit===true?'hit':row.hit===false?'miss':'pending';
+    const outcome = document.createElement('b');
+    outcome.className = 'recommendation-badge recommendation-'+state;
+    outcome.textContent = {hit:'✓ Tuttu',miss:'✕ Yattı',pending:'Bekleyen'}[state]+
+     (row.half_score?' · İY '+row.half_score.join('–'):'')+
+     (row.full_score?' · MS '+row.full_score.join('–'):'');
+    item.append(match,outcome);list.append(item);
+   }
+   details.append(list);
+  }
+  fragment.append(details);
+ }
+ container.replaceChildren(fragment);
+}
 async function loadRecommendationResults(manual = false){
  const date = el('matchDate').value;
  if(el('recommendationResults').hidden || !date || (!manual && document.hidden)) return;
@@ -632,7 +688,8 @@ async function loadRecommendationResults(manual = false){
  try {
   const report = await api('/api/recommendation-results?date='+encodeURIComponent(date), {signal:controller.signal});
   if(request !== recommendationRequest || date !== el('matchDate').value) return;
-  keepPolling = keepPolling && (report.pending > 0 || date === localDate());
+  drawCategoryResults(report.categories);
+  keepPolling = keepPolling && (report.pending > 0 || (report.categories || []).some(category=>category.pending>0) || date === localDate());
   const total = report.rows.length;
   const title = document.createElement('strong');
   title.textContent = 'Toplam tahmin sayısı: '+total;
@@ -728,6 +785,7 @@ function clearRecommendationResults(){
  recommendationController = undefined;
  el('recommendationSummary').textContent='';
  el('recommendationRows').replaceChildren();
+ el('categoryResults').replaceChildren();
 }
 async function load(){
  loadMsReport();
