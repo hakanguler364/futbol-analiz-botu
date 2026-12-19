@@ -305,6 +305,19 @@ html,body,button,input,select,textarea,table,pre{font-family:Inter,system-ui,-ap
 <h3>Sistem Önerisi Sonuçları</h3>
 <button type="button" onclick="loadRecommendationResults(true)">Sonuçları şimdi yenile</button>
 <div id="recommendationSummary" role="status"></div>
+<div class="card">
+ <h4>Sonucu kesinleşmiş kayıtları puana göre incele</h4>
+ <label for="historyScoreFilter">Tam puan (ör. 80)</label>
+ <input id="historyScoreFilter" type="number" min="0" max="100" step="any" placeholder="Tüm puanlar" oninput="applyHistoricalScoreFilter()">
+ <label for="historyScoreSort">Sıralama</label>
+ <select id="historyScoreSort" onchange="applyHistoricalScoreFilter()">
+  <option value="original">Kayıt sırası</option>
+  <option value="desc">Yüksek puandan düşüğe</option>
+  <option value="asc">Düşük puandan yükseğe</option>
+ </select>
+ <button type="button" onclick="resetHistoricalScoreFilter()">Filtreyi temizle</button>
+ <p id="historyScoreStatus" class="muted" role="status"></p>
+</div>
 <ul id="recommendationRows"></ul>
 </section>
 
@@ -617,6 +630,41 @@ function recentRecommendationDay(date){
  const yesterday = new Date(Date.parse(today+'T00:00:00Z') - 86400000).toISOString().slice(0,10);
  return date === today || date === yesterday;
 }
+function historicalScoreSelection(records, exact, sort){
+ const active = exact !== '' || sort !== 'original';
+ const selected = active ? records.filter(row => row.completed && Number.isFinite(row.score) &&
+  (exact === '' || row.score === Number(exact))) : records.slice();
+ if(sort === 'desc') selected.sort((a,b)=>b.score-a.score || a.order-b.order);
+ if(sort === 'asc') selected.sort((a,b)=>a.score-b.score || a.order-b.order);
+ return selected;
+}
+function applyHistoricalScoreFilter(){
+ const list = el('recommendationRows'), input = el('historyScoreFilter');
+ const exact = input.value, sort = el('historyScoreSort').value;
+ const status = el('historyScoreStatus');
+ const records = Array.from(list.children).map(item=>({
+  item, completed: item.dataset.completed === 'true',
+  score: item.dataset.score === '' ? NaN : Number(item.dataset.score),
+  order: Number(item.dataset.order), outcome: item.dataset.outcome
+ })).sort((a,b)=>a.order-b.order);
+ const selected = input.validity.badInput || !input.validity.valid ? [] : historicalScoreSelection(records, exact, sort);
+ const show = new Set(selected.map(r=>r.item));
+ records.forEach(r=>{r.item.style.display = show.has(r.item) ? '' : 'none';});
+ selected.forEach(r=>list.append(r.item));
+ if(exact === '' && sort === 'original' && input.validity.valid){
+  status.textContent = 'Tüm arşiv kayıtları gösteriliyor.';
+  return;
+ }
+ const hits = selected.filter(r=>r.outcome === 'hit').length;
+ const misses = selected.filter(r=>r.outcome === 'miss').length;
+ status.textContent = (exact === '' ? 'Tüm puanlar' : 'Tam '+exact+' puan')+
+  ' · '+selected.length+' kesinleşmiş kayıt · '+hits+' tuttu · '+misses+' yattı. Bekleyen ve doğrulanmamış kayıtlar yalnızca filtre temizlenince görünür.';
+}
+function resetHistoricalScoreFilter(){
+ el('historyScoreFilter').value = '';
+ el('historyScoreSort').value = 'original';
+ applyHistoricalScoreFilter();
+}
 async function loadRecommendationResults(manual = false){
  const date = el('matchDate').value;
  if(el('recommendationResults').hidden || !date || (!manual && document.hidden)) return;
@@ -668,6 +716,7 @@ async function loadRecommendationResults(manual = false){
    summary.append('Maç öncesinde kaydedilmiş oynanabilir öneri yok.');
   }
   const rows = document.createDocumentFragment();
+  let auditOrder = 0;
   for(const row of report.rows){
    const item = document.createElement('li');
    const details = document.createElement('span');
@@ -689,6 +738,10 @@ async function loadRecommendationResults(manual = false){
    const state = row.hit === true ? 'hit' : row.hit === false ? 'miss' : 'pending';
    badge.className = 'recommendation-badge recommendation-'+state;
    badge.textContent = {hit:'✓ Tuttu',miss:'✕ Yattı',pending:'Sonuç bekleniyor'}[state];
+   item.dataset.completed = String(row.hit === true || row.hit === false);
+   item.dataset.score = row.points == null ? '' : String(row.points);
+   item.dataset.order = String(auditOrder++);
+   item.dataset.outcome = state;
    item.append(details,badge);
    rows.append(item);
   }
@@ -700,10 +753,15 @@ async function loadRecommendationResults(manual = false){
     const badge = document.createElement('b');
     badge.className = 'recommendation-badge recommendation-pending';
     badge.textContent = 'Doğrulanmamış arşiv kaydı';
+    item.dataset.completed = 'false';
+    item.dataset.score = row.points == null ? '' : String(row.points);
+    item.dataset.order = String(auditOrder++);
+    item.dataset.outcome = 'unverified';
     item.append(details,badge);
     rows.append(item);
    }
    el('recommendationRows').replaceChildren(rows);
+   applyHistoricalScoreFilter();
  }catch(e){
   if(request === recommendationRequest && !el('recommendationRows').childElementCount){
    summary.textContent = keepPolling ? 'Sonuçlar alınamadı. Otomatik olarak yeniden denenecek.' : 'Öneri sonuçları alınamadı.';
