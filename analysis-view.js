@@ -188,10 +188,16 @@ const h2hCountRow=(label,count,total=latestH2h.count,threshold=7,percentage=fals
  return '<div class="metric"'+(green?' style="background:#75e8a6;color:#102026;border-radius:5px;padding:5px 8px"':'')+
   '><span>'+label+'</span><b class="'+(green?'':'score-red')+'">'+count+'/'+total+(percentage?' — %'+Math.round(100*count/total):'')+'</b></div>';
 };
-const rivalryResults=record=>
- metric('<span class="team-name-home">'+esc(r.home)+'</span> galibiyet',record.home_wins)+
- metric('Beraberlik',record.draws)+
- metric('<span class="team-name-away">'+esc(r.away)+'</span> galibiyet',record.away_wins);
+const rivalryResults=record=>{
+ const {home_wins:w,away_wins:l,draws:d,count:n}=record;
+ if(![w,l,d].every(v=>Number.isInteger(v)&&v>=0)||w+l+d!==n)
+  return '<small>Galibiyet dağılımı doğrulanamadı.</small>';
+ const team=(side,name,wins,losses)=>
+  '<div><strong class="team-name-'+side+'" style="display:block;white-space:normal;overflow-wrap:anywhere">'+esc(name)+'</strong>'+
+  '<b style="color:#34e981">'+wins+' galibiyet</b><br><b style="color:#ff8796">'+losses+' mağlubiyet</b></div>';
+ return '<div style="display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:6px;align-items:center;text-align:center;background:#102026;color:white;padding:8px 4px;border-radius:6px;font-size:13px;line-height:1.45">'+
+  team('home',r.home,w,l)+'<div>Beraberlik<br><strong>'+d+'</strong></div>'+team('away',r.away,l,w)+'</div>';
+};
 const h2hPanel='<div class="panel"><h3>🤝 Kendi Aralarındaki Son 10 Doğrulanmış Maç</h3>'+
  (latestH2h.count?rivalryResults(latestH2h)+rivalryTag(latestH2h)+metric('🤝 Beraberlik oranı','%'+drawRate+' ('+latestH2h.draws+'/'+latestH2h.count+')')+
  h2hCountRow('⚽ 2,5 Üst',latestH2h.over25,latestH2h.count,7,true)+h2hCountRow('🤝 KG Var',latestH2h.kg_var,latestH2h.count,7,true)+h2hHalfRow(generalH2hHalf,10)+
