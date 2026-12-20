@@ -423,7 +423,9 @@ def soccerway_recent(match, side, *, events=None):
     league = match["espn_league"]
     team = match[side + "Team"]
     team_id = team.get("soccerway_id")
-    normalized_name = iddaa_team_key(team.get("name"))
+    def history_name(name):
+        return iddaa_team_key(TEAM_HISTORY_ALIASES.get(league, {}).get(team_match_key(name), name))
+    normalized_name = history_name(team.get("name"))
     if not team_id and league == "ukr.1" and normalized_name in {
         "metalist1925", "metalist1925kharkiv",
     }:
@@ -439,7 +441,7 @@ def soccerway_recent(match, side, *, events=None):
     if not team_id:
         candidates = {event.get(id_field) for _, event in events.values()
                       for name_field, id_field in (("CX", "PX"), ("AF", "PY"))
-                      if event.get(id_field) and iddaa_team_key(event.get(name_field)) == normalized_name}
+                      if event.get(id_field) and history_name(event.get(name_field)) == normalized_name}
         if len(candidates) > 1:
             return None
         team_id = next(iter(candidates), None)
@@ -451,7 +453,7 @@ def soccerway_recent(match, side, *, events=None):
         if team_id and team_id in teams:
             pos = teams.index(team_id)
         elif normalized_name:
-            names = [iddaa_team_key(event.get(field)) for field in ("CX", "AF")]
+            names = [history_name(event.get(field)) for field in ("CX", "AF")]
             if names.count(normalized_name) != 1:
                 continue
             pos = names.index(normalized_name)
@@ -1443,10 +1445,10 @@ def recent_with_supplement(match, side, primary):
     if not (primary or {}).get("games"):
         return secondary
 
-    return supplement_halves(primary, secondary)
+    return supplement_halves(match, primary, secondary)
 
 
-def supplement_halves(primary, secondary):
+def supplement_halves(match, primary, secondary):
     venue_games = primary.get("venue_games") or []
     missing = [row for row in venue_games if valid_recent_half(row) is None]
 
@@ -1518,15 +1520,15 @@ def restore_saved_halves(output, league):
         for side in ("home", "away"):
             key = side + "_last5"
             primary = sections.get(key) or {}
-            if not primary.get("games") or not any(valid_recent_half(g) is None for g in primary.get("venue_games") or []):
+            if primary.get("games") and not any(valid_recent_half(g) is None for g in primary.get("venue_games") or []):
                 continue
             match = {"espn_league": league, "utcDate": output["date"],
                      side + "Team": {"name": output[side]}}
             events = {i: (datetime.datetime.fromisoformat(day), fields)
                       for i, (day, fields) in enumerate(records)}
             secondary = soccerway_recent(match, side, events=events)
-            if secondary:
-                sections[key] = supplement_halves(primary, secondary)
+            if secondary and secondary.get("games"):
+                sections[key] = supplement_halves(match, primary, secondary) if primary.get("games") else secondary
         updated = dict(output, sections=sections)
         updated["data_complete"] = complete_match_data(updated)
         return updated
@@ -1640,6 +1642,10 @@ def football_charts_results(league):
 
 
 TEAM_HISTORY_ALIASES = {
+    "ita.3": {"desenzanocalvina": "desenzano", "uspergolettese1932": "pergolettese",
+              "fcarzignanovalchiampo": "arzignano", "unionbrescia": "brescia",
+              "atalantabcu23": "atalantau23", "calciocatania": "catania",
+              "calciolecco1912": "lecco"},
     "eng.1": {"leedsunited": "leeds", "coventrycity": "coventry",
               "manchesterunited": "manutd", "ipswichtown": "ipswich"},
     "ger.1": {"fccologne": "1fckoln", "svelversberg": "sv07elversberg",
