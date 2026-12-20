@@ -166,7 +166,7 @@ def league_card(output, league=None):
                         CACHE[key] = {"time": time.time(), "rows": rows}
                 rows = CACHE[key]["rows"]
             totals = {s: rows.get(iddaa_team_key(output[s].replace("ı", "i"))) for s in ("home","away")}
-        if all(totals.get(s) and totals[s]["count"] >= ((output.get("sections") or {}).get(s+"_last5") or {}).get("count",0)
+        if all(totals.get(s) and all(type(totals[s].get(k)) is int and totals[s][k] >= 0 for k in ("count", "scored", "conceded"))
                for s in ("home","away")):
             return dict(output, season_goals=totals)
     except (OSError, ValueError, TypeError, KeyError, AttributeError, http.client.HTTPException):
@@ -312,7 +312,7 @@ def openliga_recent(match, side):
             full = next(((v["pointsTeam1"], v["pointsTeam2"]) for v in event["matchResults"] if v.get("resultTypeID") == 2), None)
         if full is None:
             continue
-        half = scores.get("HalfTime", (None, None))
+        half = openliga_result(event).get("half") or scores.get("HalfTime") or (None, None)
         rows.append({
             "date": when.date().isoformat(), "opponent": teams[1-position]["teamName"],
             "venue": ("home", "away")[position], "scored": full[position],
@@ -323,7 +323,26 @@ def openliga_recent(match, side):
 
 
 def summarize_team_games(rows, side):
-    rows.sort(key=lambda row: row["date"], reverse=True)
+    unique = {}
+    conflicts = set()
+    for row in rows:
+        full = score_pair(row.get("scored"), row.get("conceded"))
+        if full is None:
+            continue
+        row = dict(row, scored=full[0], conceded=full[1])
+        if valid_recent_half(row) is None:
+            row.update(first_half_scored=None, first_half_conceded=None)
+        key = (row["date"], row["venue"], iddaa_team_key(row.get("opponent")))
+        previous = unique.setdefault(key, row)
+        if (previous["scored"], previous["conceded"]) != (row["scored"], row["conceded"]):
+            conflicts.add(key)
+        elif valid_recent_half(row) is not None:
+            if valid_recent_half(previous) not in (None, valid_recent_half(row)):
+                previous.update(first_half_scored=None, first_half_conceded=None, half_conflict=True)
+            elif not previous.get("half_conflict"):
+                unique[key] = row
+    rows = sorted((v for k, v in unique.items() if k not in conflicts),
+                  key=lambda row: row["date"], reverse=True)
     venue = [row for row in rows if row["venue"] == side]
     half = [row for row in venue if row["first_half_scored"] is not None
             and row["first_half_conceded"] is not None]
@@ -377,6 +396,23 @@ def soccerway_events(league, *, max_age=300):
     return events
 
 
+def soccerway_scores(event):
+    if event.get("AB") != "3":
+        return {}
+    full = score_pair(event.get("AG"), event.get("AH"))
+    if full is None:
+        return {}
+    result = {"full": full}
+    first = score_pair(event.get("BA"), event.get("BB"))
+    second = score_pair(event.get("BC"), event.get("BD"))
+    if first and all(a <= b for a, b in zip(first, full)):
+        if not any(k in event for k in ("BC", "BD")) or (
+            second and tuple(a + b for a, b in zip(first, second)) == full
+        ):
+            result["half"] = first
+    return result
+
+
 def soccerway_recent(match, side):
     league = match["espn_league"]
     team = match[side + "Team"]
@@ -392,7 +428,15 @@ def soccerway_recent(match, side):
     cutoff = datetime.datetime.fromisoformat(match["utcDate"])
     first_day = season_start(match["utcDate"], league)
     rows = []
-    for kickoff, event in soccerway_events(league).values():
+    events = soccerway_events(league)
+    if not team_id:
+        candidates = {event.get(id_field) for _, event in events.values()
+                      for name_field, id_field in (("CX", "PX"), ("AF", "PY"))
+                      if event.get(id_field) and iddaa_team_key(event.get(name_field)) == normalized_name}
+        if len(candidates) > 1:
+            return None
+        team_id = next(iter(candidates), None)
+    for kickoff, event in events.values():
         day = (kickoff + datetime.timedelta(hours=3)).date().isoformat()
         if kickoff >= cutoff or day < first_day or event.get("AB") != "3":
             continue
@@ -408,15 +452,16 @@ def soccerway_recent(match, side):
                 continue
         else:
             continue
-        try:
-            scores = int(event["AG"]), int(event["AH"])
-        except (KeyError, ValueError):
+        periods = soccerway_scores(event)
+        scores = periods.get("full")
+        if scores is None:
             continue
+        half = periods.get("half", (None, None))
         rows.append({
             "date": day, "opponent": event["CX" if pos else "AF"],
             "venue": ("home", "away")[pos], "scored": scores[pos],
-            "conceded": scores[1-pos], "first_half_scored": None,
-            "first_half_conceded": None,
+            "conceded": scores[1-pos], "first_half_scored": half[pos],
+            "first_half_conceded": half[1-pos],
         })
     return summarize_team_games(rows, side)
 
@@ -454,8 +499,7 @@ def fetch_matches(date, league_filter, *, max_age):
                     "homeTeam": {"name": fields["CX"], "id": None, "soccerway_id": fields.get("PX")},
                     "awayTeam": {"name": fields["AF"], "id": None, "soccerway_id": fields.get("PY")},
                     "source": "Soccerway", "espn_league": league, "completed": fields.get("AB") == "3",
-                    "verified_scores": {"full": score_pair(fields.get("AG"), fields.get("AH"))}
-                    if fields.get("AB") == "3" else {},
+                    "verified_scores": soccerway_scores(fields),
                 })
             if found or league != "tur.2":
                 return found
@@ -686,12 +730,14 @@ def fetch_matches(date, league_filter, *, max_age):
         for key, old in merged.items():
             if key[:2] != pair:
                 continue
+            if old.get("espn_league") and m.get("espn_league") and old["espn_league"] != m["espn_league"]:
+                continue
             old_time = key[2]
             if kickoff is None or old_time is None or abs((kickoff - old_time).total_seconds()) <= 21600:
                 found = key
                 break
         if found is None:
-            merged[(*pair, kickoff)] = m
+            merged[(*pair, kickoff, m.get("espn_league"))] = m
         else:
             old = merged[found]
             # Preserve original provider names for reliable history fallback.
@@ -932,6 +978,9 @@ def iddaa_close_team_name(expected, candidate):
     # Keep numeric identifiers distinct, including youth and reserve teams.
     if re.findall(r"\d+", expected) != re.findall(r"\d+", candidate):
         return False
+    for suffix in ("b", "ii", "reserves", "women"):
+        if expected.endswith(suffix) != candidate.endswith(suffix):
+            return False
     return SequenceMatcher(None, expected, candidate, autojunk=False).ratio() >= 0.92
 
 
@@ -1153,7 +1202,7 @@ def sportsdb_recent(match, side):
     teams = get_json("https://www.thesportsdb.com/api/v1/json/123/searchteams.php?" + query).get("teams") or []
     normalized = team_match_key
     exact = [t for t in teams if normalized(t.get("strTeam")) == normalized(sportsdb_team_alias(aliases.get(name, name)))]
-    if not exact:
+    if len(exact) != 1:
         return None
     team_id = str(exact[0].get("idTeam") or "")
     if not team_id:
@@ -1179,6 +1228,8 @@ def sportsdb_recent(match, side):
     cutoff = match.get("utcDate", "")[:10]
     rows = []
     for event in events:
+        if league_id and event.get("idLeague") and str(event["idLeague"]) != str(league_id):
+            continue
         day = event.get("dateEvent") or ""
         if not day or day >= cutoff:
             continue
@@ -1212,15 +1263,8 @@ def sportsdb_recent(match, side):
         half = next(iter(scores)) if len(scores) == 1 else (None, None)
         rows.append(dict(duplicates[0], first_half_scored=half[0], first_half_conceded=half[1]))
     rows.sort(key=lambda row: row["date"], reverse=True)
-    venue = "home" if side == "home" else "away"
-    venue_games = [r for r in rows if r["venue"] == venue and r["date"] >= season_start(match["utcDate"], match.get("espn_league"))]
     rows = [r for r in rows if r["date"] >= season_start(match["utcDate"], match.get("espn_league"))]
-    known = [r for r in rows if r["first_half_scored"] is not None and r["first_half_conceded"] is not None]
-    return {"games": rows, "venue_games": venue_games, "venue_count": len(venue_games), "venue_scored": sum(r["scored"] for r in venue_games), "venue_conceded": sum(r["conceded"] for r in venue_games), "count": len(rows), "scored": sum(r["scored"] for r in rows),
-            "conceded": sum(r["conceded"] for r in rows),
-            "first_half_scored": sum(r["first_half_scored"] for r in known),
-            "first_half_conceded": sum(r["first_half_conceded"] for r in known),
-            "first_half_count": len(known)}
+    return summarize_team_games(rows, side)
 
 def espn_halftime_scores(league, event_id, team_id):
     """Return first-half scored/conceded from the selected team's perspective.
@@ -1335,6 +1379,10 @@ def espn_recent(match, side):
             event_league = event.get("league")
             if isinstance(event_league, dict):
                 event_league = event_league.get("slug")
+            if event_league and event_league != league:
+                continue
+            if min(scored, conceded) < 0:
+                continue
             rows.append({"date": when.date().isoformat(), "opponent": theirs.get("team", {}).get("displayName", "?"),
                          "scored": scored, "conceded": conceded, "first_half_scored": None,
                          "first_half_conceded": None, "venue": ours.get("homeAway", "?"),
@@ -1735,10 +1783,10 @@ def sportsdb_head_to_head(match):
         url = "https://www.thesportsdb.com/api/v1/json/3/searchteams.php?t=" + urllib.parse.quote(sportsdb_team_alias(name))
         teams = sportsdb_json(url).get("teams") or []
         norm = team_match_key
-        exact = next((t for t in teams if norm(t.get("strTeam")) == norm(sportsdb_team_alias(name))), None)
-        return exact.get("idTeam") if exact else None
+        exact = [t for t in teams if norm(t.get("strTeam")) == norm(sportsdb_team_alias(name))]
+        return exact[0].get("idTeam") if len(exact) == 1 else None
     home_id, away_id = lookup(home_name), lookup(away_name)
-    if not home_id or not away_id:
+    if not home_id or not away_id or str(home_id) == str(away_id):
         return None
     # Search direct historical meetings first; eventslast only contains a handful
     # of recent fixtures and misses older head-to-head results.
@@ -1769,8 +1817,16 @@ def sportsdb_head_to_head(match):
             continue
         if str(event.get("idHomeTeam")) != str(home_id):
             hg, ag = ag, hg
-        games.append({"date": event_day, "at_home": str(event.get("idHomeTeam")) == str(home_id), "home_goals": hg,
-                      "away_goals": ag, "winner": "home" if hg > ag else "away" if ag > hg else "draw"})
+        at_home = str(event.get("idHomeTeam")) == str(home_id)
+        game = {"date": event_day, "at_home": at_home, "home_goals": hg,
+                "away_goals": ag, "winner": "home" if hg > ag else "away" if ag > hg else "draw"}
+        found = re.fullmatch(r"\s*(\d+)\s*[-:]\s*(\d+)\s*", event.get("strHTScore") or "")
+        if found:
+            first = tuple(map(int, found.groups()))
+            first = first if at_home else first[::-1]
+            if first[0] <= hg and first[1] <= ag:
+                game["half_goals"] = first
+        games.append(game)
     games = list({(g["date"], g["home_goals"], g["away_goals"]): g for g in games}.values())
     games.sort(key=lambda g: g["date"], reverse=True)
     venue_games = [g for g in games if g["at_home"]][:5]
@@ -2068,6 +2124,42 @@ VERIFIED_H2H_RESULTS = {
 }
 
 
+def validated_rivalry(history, cutoff):
+    # Scores are in the order of today's pairing, including reverse fixtures.
+    days = {}
+    for game in history.get("games") or []:
+        day = game.get("date")
+        if not day or day >= cutoff or type(game.get("at_home")) is not bool:
+            continue
+        score = score_pair(game.get("home_goals"), game.get("away_goals"))
+        if score is None:
+            continue
+        days.setdefault(day, {}).setdefault((game["at_home"], *score), []).append(game)
+    games = []
+    for day, results in sorted(days.items(), reverse=True):
+        if len(results) != 1:
+            continue
+        (at_home, a, b), entries = next(iter(results.items()))
+        row = dict(date=day, at_home=at_home, home_goals=a, away_goals=b,
+                   winner="home" if a > b else "away" if b > a else "draw")
+        halves = {tuple(h) for entry in entries if isinstance(h := entry.get("half_goals"), (tuple, list))
+                  and len(h) == 2 and all(type(v) is int and 0 <= v <= limit for v, limit in zip(h, (a, b)))}
+        if len(halves) == 1:
+            row["half_goals"] = halves.pop()
+        games.append(row)
+
+    def summary(rows):
+        n = len(rows)
+        over = sum(g["home_goals"] + g["away_goals"] >= 3 for g in rows)
+        both = sum(min(g["home_goals"], g["away_goals"]) > 0 for g in rows)
+        return dict(count=n, home_wins=sum(g["winner"] == "home" for g in rows),
+                    away_wins=sum(g["winner"] == "away" for g in rows),
+                    draws=sum(g["winner"] == "draw" for g in rows),
+                    over25=over, under25=n-over, kg_var=both, kg_yok=n-both)
+    return {**history, **summary(games[:10]), "games": games,
+            "venue_last5": summary([g for g in games if g["at_home"]][:5])}
+
+
 def supplement_head_to_head(match, primary, *, verified_only=False):
     league = match.get("espn_league")
     team_key = italian_h2h_key if league == "ita.2" else archive_h2h_key
@@ -2260,7 +2352,11 @@ def analyze_uncached(match):
                 except (OSError, ValueError, TypeError, KeyError) as exc:
                     errors.append(f"{key} SportsDB: {exc}")
             elif team.get("id") is not None:
-                value = stats(recent(team["id"]), team["id"], before=match["utcDate"])
+                fixtures = recent(team["id"])
+                competition = (match.get("competition") or {}).get("id")
+                if competition is not None:
+                    fixtures = [g for g in fixtures if (g.get("competition") or {}).get("id") == competition]
+                value = stats(fixtures, team["id"], before=match["utcDate"])
             else:
                 egypt_fallback = (match.get("competition", {}).get("name") == "Egyptian Second Division A"
                                   and str(match.get("utcDate") or "")[:10] == "2026-11-19")
@@ -2286,6 +2382,12 @@ def analyze_uncached(match):
                 value = merge_open_matchday_recent(match, side, value)
             except (OSError, ValueError, TypeError, KeyError) as exc:
                 errors.append(f"{key} open-matchday: {exc}")
+        if key == "head_to_head_last10" and value:
+            value = validated_rivalry(value, match["utcDate"][:10])
+        if key != "head_to_head_last10" and value and value.get("games"):
+            start = season_start(match["utcDate"], match.get("espn_league"))
+            rows = [row for row in value["games"] if start <= row["date"] < match["utcDate"][:10]]
+            value = {**value, **summarize_team_games(rows, side)}
         return key, value, errors
 
     jobs = (("home_last5", home), ("away_last5", away), ("head_to_head_last10", None))
@@ -2724,6 +2826,9 @@ def complete_match_data(output):
     for side in ("home", "away"):
         games = (sections.get(f"{side}_last5") or {}).get("games") or []
         venue = [game for game in games if game.get("venue") == side]
+        totals = (output.get("season_goals") or {}).get(side)
+        if totals and any(totals.get(k) != (sections.get(f"{side}_last5") or {}).get(k) for k in ("count", "scored", "conceded")):
+            return False
         if len(games) < 5 or not venue or any(valid_recent_half(game) is None for game in venue):
             return False
     return True
@@ -2907,6 +3012,9 @@ class Handler(AccessHandler, http.server.BaseHTTPRequestHandler):
                 history = supplement_head_to_head(match, sections.get("head_to_head_last10"), verified_only=True)
                 output = dict(output, sections=dict(sections, head_to_head_last10=history))
         output = league_card(output)
+        history = (output.get("sections") or {}).get("head_to_head_last10")
+        if history and output.get("date"):
+            output = dict(output, sections=dict(output["sections"], head_to_head_last10=validated_rivalry(history, output["date"][:10])))
         if self.membership_path and not self.current_member["is_admin"]:
             return subscriber_analysis(output, self.current_panels)
         return output
@@ -3056,9 +3164,9 @@ class Handler(AccessHandler, http.server.BaseHTTPRequestHandler):
                 self.send({"error": "Mac bulunamadi"}, 404)
                 return
         output = dict(analyze(match))
-        output["data_complete"] = complete_match_data(output)
         output["standings"] = team_standings(match)
         output = league_card(output, match.get("espn_league"))
+        output["data_complete"] = complete_match_data(output)
         if self.membership_path:
             try:
                 freeze_prematch(output)
