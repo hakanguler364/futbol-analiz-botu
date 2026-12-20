@@ -44,6 +44,11 @@ def run():
         assert app.sportsdb_recent(m, 'home') is None
         assert app.sportsdb_head_to_head(m) is None
     assert app.soccerway_scores(dict(AB='3', AG='0', AH='0', BA='0', BB='0'))['half'] == (0, 0)
+    regular = dict(AB='3', AC='3', AG='1', AH='6', BC='0', BD='4')
+    assert app.soccerway_scores(regular)['half'] == (1, 2)
+    assert app.soccerway_scores(dict(regular, AH='2', BD='1'))['half'] == (1, 1)
+    for changes in [dict(AC='10'), dict(BE='0'), dict(BA='1'), dict(BC='2'), dict(BD='')]:
+        assert 'half' not in app.soccerway_scores(dict(regular, **changes))
     for extra in [{}, {'BA': 1}, {'BA': 2, 'BB': 0}, {'BA': 1, 'BB': 0, 'BC': 1, 'BD': 0}]:
         assert 'half' not in app.soccerway_scores(dict(AB='3', AG=1, AH=0, **extra))
     history = [dict(date=f'2026-09-{i:02d}', home_goals=int(i > 2), away_goals=0, at_home=i <= 5) for i in range(1, 13)]
@@ -65,6 +70,10 @@ def run():
     a['venue_games'][0]['first_half_scored'] = None
     view = render()
     assert view['scores']['half05'] is None and view['systemPrediction']['half05']['value'] is None
+    with patch.dict(app.CACHE, {("half_index",): {"ita.3": [[time.isoformat(), fields] for time, fields in soccerway_events("ita.3").values()]}}):
+        restored = app.restore_saved_halves(data, "ita.3")
+        assert restored["sections"]["home_last5"]["first_half_count"] == 8
+        assert restored["sections"]["home_last5"]["venue_games"][0]["first_half_scored"] == 1
     assert '(7/7)' in view['html'] and (not app.complete_match_data(data))
     a['venue_games'][0]['first_half_scored'] = 1
     data['season_goals'] = dict(home=dict(count=9, scored=16, conceded=8), away=b)
@@ -76,3 +85,4 @@ def run():
     print('All checks passed')
 if __name__ == '__main__':
     run()
+
