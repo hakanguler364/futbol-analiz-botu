@@ -300,7 +300,7 @@ const safest=recommended.find(x=>!riskFlag||x[0]!=='İY 0,5 Üst')||recommended[
 const msOptions=[['MS 1',msResult.ms1],['MS 0',msResult.ms0],['MS 2',msResult.ms2]].filter(x=>Number.isFinite(x[1])).sort((a,b)=>b[1]-a[1]);
 const msLeader=msOptions[0],msRisk=msOptions[1];
 const msClose=msLeader&&msRisk&&(msLeader[1]-msRisk[1]<5);
-const msSummary=msLeader?'<div class="inner"><h4>🏆 Maç Sonucu Önerisi</h4><div class="metric"><span>En yüksek MS puanı</span><b style="color:'+(msLeader[1]>50?'#34e981':'#ff7889')+'">'+(msClose?'⚠️ ':'')+msLeader[0]+' ('+msLeader[1]+' puan)</b></div></div>':'';
+const msSummary=msLeader?'<div class="inner"><h4>🏆 Maç Sonucu Önerisi</h4><div class="metric"><span>En yüksek MS puanı</span><b style="color:'+(msLeader[1]>=50?'#34e981':'#ff7889')+'">'+(msClose?'⚠️ ':'')+msLeader[0]+' ('+msLeader[1]+' puan)</b></div></div>':'';
 const homeAttackAvg=avg(a,'scored'),homeDefenseAvg=avg(a,'conceded');
 const awayAttackAvg=avg(b,'scored'),awayDefenseAvg=avg(b,'conceded');
 const goalDataReady=[homeAttackAvg,homeDefenseAvg,awayAttackAvg,awayDefenseAvg].every(Number.isFinite)&&a.count>=5&&b.count>=5;
@@ -391,12 +391,12 @@ if(latestH2h.count<10)predictionWarnings.push('Genel H2H: '+latestH2h.count+'/10
 if((venueH.count||0)<5)predictionWarnings.push('Ev sahası H2H: '+(venueH.count||0)+'/5 maç');
 if(msClose)predictionWarnings.push('MS puanları birbirine yakın.');
 if(goalConflict)predictionWarnings.push('MS puanı ile gol ortalamaları çelişiyor.');
-const predictionTile=(label,score,ready,risky=false,scoreOnly=false)=>{
- const known=Number.isFinite(score),green=known&&ready&&!risky&&score>=80;
+const predictionTile=(label,score,ready,risky=false,scoreOnly=false,minimum=80)=>{
+ const known=Number.isFinite(score),green=known&&ready&&!risky&&score>=minimum;
  return '<div style="min-width:0;padding:9px 4px;text-align:center;border-radius:7px;background:'+(green?'#75e8a6':'#252b36')+';color:'+(green?'#102026':'#fff')+'"><b style="font-size:13px">'+label+'</b><strong style="display:block;font-size:22px">'+(known&&(!scoreOnly||ready)?Math.round(score):'—')+'</strong>'+(scoreOnly?'':'<small style="color:inherit">'+(!ready?'Veri eksik':risky?'Riskli':'Model puanı')+'</small>')+'</div>';
 };
 const systemPredictionPanel='<section class="panel system-prediction-panel"><h3>Sistem tahmini</h3><div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:8px">'+
- [['MS 1','ms1'],['MS 0','ms0'],['MS 2','ms2']].map(([label,key])=>predictionTile(label,scores[key],marketReady[key],marketRisk[key])).join('')+
+ [['MS 1','ms1'],['MS 0','ms0'],['MS 2','ms2']].map(([label,key])=>predictionTile(label,scores[key],marketReady[key],marketRisk[key],false,50)).join('')+
  '</div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px">'+
  predictionTile('İlk yarı 0,5 ÜST',scores.half05,marketReady.half05,marketRisk.half05,true)+
  predictionTile('90 dk 2,5 ÜST',over25Score,Number.isFinite(over25Score),false,true)+
