@@ -419,12 +419,17 @@ def soccerway_scores(event):
     return result
 
 
+def history_team_key(league, name):
+    aliases = TEAM_HISTORY_ALIASES.get(league, {})
+    return iddaa_team_key(aliases.get(team_match_key(name), name))
+
+
 def soccerway_recent(match, side, *, events=None):
     league = match["espn_league"]
     team = match[side + "Team"]
     team_id = team.get("soccerway_id")
     def history_name(name):
-        return iddaa_team_key(TEAM_HISTORY_ALIASES.get(league, {}).get(team_match_key(name), name))
+        return history_team_key(league, name)
     normalized_name = history_name(team.get("name"))
     if not team_id and league == "ukr.1" and normalized_name in {
         "metalist1925", "metalist1925kharkiv",
@@ -433,7 +438,7 @@ def soccerway_recent(match, side, *, events=None):
         team_id = "W0X2VHyL"
     if not team_id and not normalized_name:
         return None
-    cutoff = datetime.datetime.fromisoformat(match["utcDate"])
+    cutoff = fixture_kickoff(match["utcDate"])
     first_day = season_start(match["utcDate"], league)
     rows = []
     if events is None:
@@ -446,7 +451,9 @@ def soccerway_recent(match, side, *, events=None):
             return None
         team_id = next(iter(candidates), None)
     for kickoff, event in events.values():
-        day = (kickoff + datetime.timedelta(hours=3)).date().isoformat()
+        if kickoff.tzinfo is None:
+            kickoff = kickoff.replace(tzinfo=datetime.timezone.utc)
+        day = kickoff.astimezone(ISTANBUL).date().isoformat()
         if kickoff >= cutoff or day < first_day or event.get("AB") != "3":
             continue
         teams = (event.get("PX"), event.get("PY"))
@@ -1453,8 +1460,8 @@ def supplement_halves(match, primary, secondary):
     missing = [row for row in venue_games if valid_recent_half(row) is None]
 
     def match_key(row):
-        opponent = team_match_key(row.get("opponent"))
-        if not opponent:
+        opponent = history_team_key(match.get("espn_league"), row.get("opponent"))
+        if not opponent or row.get("half_conflict"):
             return None
         return row["date"], opponent, row["venue"], row["scored"], row["conceded"]
 
