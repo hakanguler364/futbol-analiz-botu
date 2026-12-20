@@ -40,7 +40,7 @@ main { width:100%;max-width:none }
 <button type="button" id="bulletinAllDay">Tüm Gün</button>
 <p id="status" role="status"></p>
 <section aria-labelledby="highTitle">
- <h2 id="highTitle">Tüm ligler · 80 ve üzeri</h2>
+ <h2 id="highTitle">Tüm ligler · MS1, MS0, MS2 ≥ 50 · Diğerleri ≥ 80</h2>
  <p id="highStatus" role="status"></p>
  <button type="button" id="loadPending">Verileri yükle</button>
  <ul id="highScores"></ul>
@@ -110,7 +110,7 @@ const supportsBatchAnalysis = row => !unsupportedAnalysisLeagues.has(String(row.
 function rememberAnalysis(id, view) {
  readyViews.set(id, view);
  summaries[id] = Object.keys(labels).filter(market =>
-  view.marketReady?.[market] && Number.isFinite(view.scores?.[market]) && Math.round(view.scores[market]) >= 80
+  view.marketReady?.[market] && Number.isFinite(view.scores?.[market]) && Math.round(view.scores[market]) >= (['ms1','ms0','ms2'].includes(market) ? 50 : 80)
  ).map(market => ({market, score:Math.round(view.scores[market])}));
 }
 
