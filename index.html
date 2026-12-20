@@ -259,6 +259,10 @@ html,body,button,input,select,textarea,table,pre{font-family:Inter,system-ui,-ap
 .odds-tile .odds-preference, .odds-money, .odds-note,
 .recommendation-score { font-size: 12px; }
 .cards .card, .odds-tile { overflow-wrap: anywhere; }
+.analysis-grid .compact-analysis .panel{margin:5px 0;padding:6px;border:0;border-top:1px solid #315375;border-radius:0;box-shadow:none;background:transparent}
+.analysis-grid .compact-analysis h3{margin:3px 0;font-size:14px}
+.analysis-grid .compact-analysis .metric{padding:3px 0}
+.analysis-grid .compact-analysis details{font-size:12px;color:#ffcf56}
 </style>
 </head>
 <body>
@@ -754,7 +758,7 @@ async function analyze(match, date, current, saved){
   if(current!==runId)return;
   // Saved server-rendered HTML may use an older card layout. Re-render from saved
   // statistics locally without requesting fresh match data or changing predictions.
-  const view=response.sections ? analysisView(response,null,null,match) : (response.view||analysisView(response,null,null,match));
+  const view=currentAnalysis(response,enabledPanels,match);
   results[id]={...view,dataComplete:response.data_complete};
   if(view.counts){
    const missingScores=(view.insufficient||[]).filter(key=>['ms1','ms0','ms2','half05'].includes(key))
@@ -762,7 +766,7 @@ async function analyze(match, date, current, saved){
    dataCounts[id]={...view.counts,venueH2h:response.sections?.head_to_head_last10?.venue_last5?.count??0,missingScores};
   }
   if(view.missingData||!view.hasAnalysisData){
-   if(response.view?.hasMatchHistory && view.html){
+   if(view.hasMatchHistory && view.html){
     renderedAnalyses[id]='<div class="analysis-grid">'+view.html+'</div>';
    }else if(response.sections){
     const statsPanels=['goals','averages','h2h','venue','halftime','comparison'].filter(canViewPanel);
@@ -985,7 +989,7 @@ async function autoCheckLeagueHealth(){
     let result;
     try{result=await api('/api/analyze/'+encodeURIComponent(match.id)+'?date='+encodeURIComponent(date),{signal:controller.signal});}
     finally{clearTimeout(timer);}
-    const usable=(result.view||analysisView(result,null)).hasAnalysisData;
+    const usable=currentAnalysis(result,enabledPanels).hasAnalysisData;
     leagueHealth[code]=usable?'ok':'missing';
     if(usable)green++;else red++;
    }catch(e){/* Unverified stays gray. */}

@@ -153,7 +153,7 @@ function requestAnalysis(row, date, cache) {
   return get('/api/analyze/iddaa/' + encodeURIComponent(row.id) + '?date=' + encodeURIComponent(date));
  })
   .then(data => {
-   const view = data.view || analysisView(data, enabledPanels);
+   const view = currentAnalysis(data, enabledPanels, row);
    if (date === day.value && cache === results && (view.hasAnalysisData || view.hasMatchHistory)) {
     rememberAnalysis(row.id, view);
     visibleCards.get(row.id)?.(view);
@@ -282,6 +282,7 @@ function render(selected) {
   button.className = 'load-match';
   button.textContent = 'Verileri yükle';
   const output = document.createElement('div');
+  output.className='analysis-grid';
   output.setAttribute('aria-live','polite');
   const cache = results;
   const date = day.value;
@@ -300,38 +301,23 @@ function render(selected) {
      item.textContent = label + ' · ' + state + ' (' + count + '/' + target + ')';
      list.append(item);
     }
-    output.prepend(title, list);
+    const details=document.createElement('details');
+    const summary=document.createElement('summary');
+    summary.append(title);
+    details.append(summary,list);
+    output.append(details);
    }
    if (!(view.hasAnalysisData || view.hasMatchHistory) || view.missingData || view.insufficient?.length) {
     const labels = {ms1:'MS1',ms0:'MS0',ms2:'MS2',half05:'İlk yarı 0,5 üst',full25:'90 dk 2,5 üst'};
     const missing = (view.insufficient || []).map(key => labels[key]).filter(Boolean);
     const message = document.createElement('p');
     message.textContent = missing.length ? 'Yetersiz veri: ' + missing.join(', ') : 'Analiz verisi eksik.';
-    output.prepend(message);
+    output.append(message);
    }
   }
   function showBulletinCard() {
-   const title = document.createElement('strong');
-   title.textContent = row.league;
-   const fields = document.createElement('dl');
-   const scoreText = score => Array.isArray(score) && score.length === 2 &&
-    score.every(Number.isInteger) ? score.join('–') : '—';
-   for (const [label, value] of [
-    ['Puan durumu · sıra ve puan', '—'],
-    ['İlk yarı skoru', scoreText(row.half)],
-    ['Maç skoru', scoreText(row.score)],
-    ['İlk yarı gol analizi', '—'],
-    ['Son 5 maç', '—'],
-    ['İkili rekabet', '—'],
-    ['Sistem tahmini', '—']
-   ]) {
-    const term = document.createElement('dt');
-    term.textContent = label;
-    const description = document.createElement('dd');
-    description.textContent = value;
-    fields.append(term, description);
-   }
-   output.replaceChildren(title, fields);
+   const score=x=>Array.isArray(x)&&x.length===2&&x.every(Number.isInteger)?x.join('–'):'—';
+   output.textContent=row.league+' · İY '+score(row.half)+' · MS '+score(row.score);
   }
   function showReady(view) {
    show(view);
@@ -390,7 +376,7 @@ async function load() {
    for(const row of rows) {
     const analysis = saved.analyses[String(row.id)];
     if(!analysis) continue;
-    const view = analysis.view || analysisView(analysis, enabledPanels);
+    const view = currentAnalysis(analysis, enabledPanels, row);
     if((view.hasAnalysisData || view.hasMatchHistory)) rememberAnalysis(row.id, view);
    }
   } catch(error) {

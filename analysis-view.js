@@ -1,3 +1,9 @@
+const CARD_VERSION='compact-20261220-1';
+function currentAnalysis(data, enabled, fixture=null){
+ if(data.sections || !data.view)return analysisView(data,enabled,null,fixture);
+ if(data.view.cardVersion===CARD_VERSION)return data.view;
+ throw new Error('Kart sürümü güncel değil. Sunucu güncellemesi gerekiyor.');
+}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({
 '&':'&amp;','<':'&lt;','>':'&gt;',
 '"':'&quot;',"'":'&#39;'
@@ -207,11 +213,7 @@ const rivalryResults=record=>{
  const {home_wins:w,away_wins:l,draws:d,count:n}=record;
  if(![w,l,d].every(v=>Number.isInteger(v)&&v>=0)||w+l+d!==n)
   return '<small>Galibiyet dağılımı doğrulanamadı.</small>';
- const team=(side,name,wins,losses)=>
-  '<div><strong class="team-name-'+side+'" style="display:block;white-space:normal;overflow-wrap:anywhere">'+esc(name)+'</strong>'+
-  '<b style="color:#34e981">'+wins+' galibiyet</b><br><b style="color:#ff8796">'+losses+' mağlubiyet</b></div>';
- return '<div style="display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:6px;align-items:center;text-align:center;background:#102026;color:white;padding:8px 4px;border-radius:6px;font-size:13px;line-height:1.45">'+
-  team('home',r.home,w,l)+'<div>Beraberlik<br><strong>'+d+'</strong></div>'+team('away',r.away,l,w)+'</div>';
+ return '<div style="display:flex;gap:1ch;align-items:center;font-weight:800"><span style="flex:1;overflow-wrap:anywhere">'+esc(r.home)+'</span><span style="color:#34e981">'+w+' G</span><span>'+d+' B</span><span style="color:#ff8796">'+l+' M</span></div>';
 };
 const h2hPanel='<div class="panel"><h3>🤝 Kendi Aralarındaki Son 10 Doğrulanmış Maç</h3>'+
  (latestH2h.count?rivalryResults(latestH2h)+rivalryTag(latestH2h)+metric('🤝 Beraberlik oranı','%'+drawRate+' ('+latestH2h.draws+'/'+latestH2h.count+')')+
@@ -228,7 +230,7 @@ const venueH={
  kg_var:venueH2hGames.filter(g=>g.home_goals>0&&g.away_goals>0).length
 };
 const venueHPanel='<div class="panel"><h3>🏟 Kendi Aralarında Ev Sahibinin Sahasında (Son 5)</h3>'+(venueH?.count<5?'<div class="data-warning '+(venueH?.count<3?'red':'amber')+'">⚠️ SINIRLI İÇ SAHA REKABET VERİSİ <span>Bulunan: '+(venueH?.count||0)+' / 5 maç</span></div>':'')+(venueH?.count?
-rivalryResults(venueH)+rivalryTag(venueH)+rivalryRecent(venueH2hGames,true)+
+rivalryResults(venueH)+rivalryTag(venueH)+
 h2hCountRow('⚽ 2,5 Üst',venueH.over25,venueH.count,4,true)+
 h2hCountRow('🤝 KG Var',venueH.kg_var,venueH.count,4,true)+h2hHalfRow(venueH2hHalf,5)+
 '<small>'+venueH.count+'/5 doğrulanmış karşılaşma. Üst ve KG Var oranları yalnızca bu sahadaki ikili maçlara dayanır; tahmin garantisi değildir.</small>':
@@ -356,17 +358,6 @@ const championsStatus=championsRule
  ?championsOption('1,5 Üst','⚽ 90 dk 1,5 Üst','over15')+
   championsOption(null,'Ev ilk yarı gol atar','homeHalf',championsHomeHalfRisk)
  :'';
-const systemTeams=esc(r.home)+' - '+esc(r.away);
-const systemMsCards=[['MS 1',msResult.ms1],['MS 0',msResult.ms0],['MS 2',msResult.ms2]]
- .filter(([,score])=>msReady&&Number.isFinite(score)).map(([label,score])=>{
- const risky=msLeader?.[0]===label&&Boolean(msClose||goalConflict);
- const green=score>=50&&!risky;
- const background=green?'#75e8a6':'#000';
- const foreground=green?'#101826':'#fff';
- return '<div style="padding:4px;text-align:center;border-radius:5px;background:'+background+';color:'+foreground+'"><div>'+label+'</div><strong>'+score+'</strong>'+(risky?'<small style="display:block;color:inherit">Riskli</small>':'')+'</div>';
-}).join('');
-const missingDataRibbon=showMissingDataRibbon?'<div class="missing-data-ribbon" aria-hidden="true">EKSİK VERİ</div>':'';
-const systemPanel=!(recommendedStatus||extraFullStatus||over25Status||half05Status||championsStatus||systemMsCards)?'':'<div class="panel full system-panel'+(showMissingDataRibbon?' has-missing-data':'')+'" style="border-width:1px;padding:7px"><h3 style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>🎯 Sistem Önerisi</span>' +'</h3><div class="inner"><h4>⚽ '+systemTeams+'</h4>'+recommendedStatus+extraFullStatus+over25Status+half05Status+championsStatus+'<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-top:5px">'+systemMsCards+'</div></div><small>Yeşil MS kartı: model puanı 50 veya üzeri ve risk kontrolü uygun. Diğer önerilerde eşik 80 puandır. Eksik Veri uyarısı maçın diğer analizlerini de kapsar. Model puanı başarı garantisi değildir.</small>'+goalConflictWarning+missingDataRibbon+'</div>';
 
 const coverage = [
  ['İç saha maçları', fullCounts[0], 8, ['goals', 'averages', 'halftime']],
@@ -391,19 +382,6 @@ if(latestH2h.count<10)predictionWarnings.push('Genel H2H: '+latestH2h.count+'/10
 if((venueH.count||0)<5)predictionWarnings.push('Ev sahası H2H: '+(venueH.count||0)+'/5 maç');
 if(msClose)predictionWarnings.push('MS puanları birbirine yakın.');
 if(goalConflict)predictionWarnings.push('MS puanı ile gol ortalamaları çelişiyor.');
-const predictionTile=(label,score,ready,risky=false,scoreOnly=false,minimum=80)=>{
- const known=Number.isFinite(score),green=known&&ready&&!risky&&score>=minimum;
- return '<div style="min-width:0;padding:9px 4px;text-align:center;border-radius:7px;background:'+(green?'#75e8a6':'#252b36')+';color:'+(green?'#102026':'#fff')+'"><b style="font-size:13px">'+label+'</b><strong style="display:block;font-size:22px">'+(known&&(!scoreOnly||ready)?Math.round(score):'—')+'</strong>'+(scoreOnly?'':'<small style="color:inherit">'+(!ready?'Veri eksik':risky?'Riskli':'Model puanı')+'</small>')+'</div>';
-};
-const systemPredictionPanel='<section class="panel system-prediction-panel"><h3>Sistem tahmini</h3><div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:8px">'+
- [['MS 1','ms1'],['MS 0','ms0'],['MS 2','ms2']].map(([label,key])=>predictionTile(label,scores[key],marketReady[key],marketRisk[key],false,50)).join('')+
- '</div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px">'+
- predictionTile('İlk yarı 0,5 ÜST',scores.half05,marketReady.half05,marketRisk.half05,true)+
- predictionTile('90 dk 2,5 ÜST',over25Score,Number.isFinite(over25Score),false,true)+
- '</div><div style="margin-top:10px;font-size:14px;line-height:1.5"><b>Veri uyarıları</b>'+
- (predictionWarnings.length?predictionWarnings.map(w=>'<div style="color:#ff9292">⚠ '+w+'</div>').join(''):'<div style="color:#86efac">Belirtilen veri kontrollerinde eksik bulunmadı.</div>')+
- '<small>Model puanı başarı garantisi değildir.</small></div></section>';
-const panels={system:seasonWarning+systemPanel,systemPrediction:seasonWarning+systemPredictionPanel,goals:seasonOK||valid(a)||valid(b)?goalsPanel:'',averages:counts.home||counts.away?avgPanel:'',h2h:h2hPanel,venue:venueH?.count?venueHPanel:"",halftime:halfMini+(halfOverIndicator===null?metric(halfBonusLabel,formatBonus(h2hHalfBonus)): ''),comparison:comparePanel,result:matchResultPanel(msResult)};
 const saved=r.prematch;
 if(saved?.scores&&saved?.ready){
  for(const key of Object.keys(scores)){
@@ -415,6 +393,23 @@ if(saved?.scores&&saved?.ready){
 }
 const hasAnalysisData=[scores.ms1, scores.over15, scores.half05, scores.half15].some(Number.isFinite);
 const all=enabled===null;
+const allowed=key=>all||enabled.includes(key);
+const showGoals=allowed('system')||allowed('systemPrediction');
+const showMs=showGoals||allowed('result');
+const tile=(label,value,threshold,ready=true)=>{
+ const n=Number.isFinite(value)?Math.round(value):null;
+ const ink=n===null?'#b6c7dc':!ready?'#ffcf56':n>=threshold?'#34e981':'#ff8796';
+ return '<div style="background:#102942;border-radius:7px;text-align:center;padding:5px 0;font-size:12px">'+label+'<strong style="display:block;font-size:18px;color:'+ink+'">'+(n??'—')+'</strong></div>';
+};
+const row=items=>'<div style="display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:5px;margin:4px 0">'+items.join('')+'</div>';
+const top=showMs?'<header><h3>Maç öncesi puanları</h3>'+
+ row(['ms1','ms0','ms2'].map(k=>tile(k.toUpperCase(),scores[k],50,marketReady[k]&&!marketRisk[k])))+
+ (showGoals?row([tile('İY 0,5 Üst',scores.half05,80,marketReady.half05&&!marketRisk.half05),tile('90 dk 2,5 Üst',saved?.scores?.full25??over25Score,80,!mismatch)])+
+ (allowed('system')?extraFullStatus+championsStatus:'')+
+ (predictionWarnings.length?'<details><summary>Veri uyarıları ('+predictionWarnings.length+')</summary>'+predictionWarnings.join('<br>')+'</details>':''):'')+'</header>':'';
+const panels={goals:seasonOK||valid(a)||valid(b)?goalsPanel:'',averages:counts.home||counts.away?avgPanel:'',h2h:h2hPanel,venue:venueH?.count?venueHPanel:"",halftime:halfMini+(halfOverIndicator===null?metric(halfBonusLabel,formatBonus(h2hHalfBonus)): ''),comparison:comparePanel};
+const content=top+(showMs&&showMissingDataRibbon?'<div class="data-warning amber">Eksik veri</div>':'')+Object.entries(panels).filter(([key])=>allowed(key)).map(([,part])=>part).join('');
+const html=content?'<section class="panel full compact-analysis" style="grid-column:1/-1;min-width:0;padding:8px">'+content+'</section>':'';
 if(!all){
  for(const key of Object.keys(scores)){
   const msKey=key.startsWith('ms');
@@ -426,7 +421,7 @@ if(!all){
 }
 return {
  capturedAt:saved?.captured_at||null, restored:!!saved?.restored,
- html:Object.entries(panels).filter(([key])=>all||enabled.includes(key)).map(([,html])=>html).join(''),
+ cardVersion:CARD_VERSION, html,
  scores,
  marketReady:Object.fromEntries(Object.keys(scores).map(key=>[key,marketReady[key]&&!marketRisk[key]])),
  insufficient:Object.keys(scores).filter(key=>scores[key]===null),
