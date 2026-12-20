@@ -405,6 +405,12 @@ def soccerway_scores(event):
     result = {"full": full}
     first = score_pair(event.get("BA"), event.get("BB"))
     second = score_pair(event.get("BC"), event.get("BD"))
+    # Soccerway results often omit BA/BB. BC/BD contain second-half goals.
+    # Only reconstruct regulation-time matches without extra periods.
+    if (not any(k in event for k in ("BA", "BB", "BE", "BF", "BG", "BH"))
+            and event.get("AC") == "3" and second
+            and all(b <= total for b, total in zip(second, full))):
+        first = tuple(total - b for total, b in zip(full, second))
     if first and all(a <= b for a, b in zip(first, full)):
         if not any(k in event for k in ("BC", "BD")) or (
             second and tuple(a + b for a, b in zip(first, second)) == full
@@ -413,7 +419,7 @@ def soccerway_scores(event):
     return result
 
 
-def soccerway_recent(match, side):
+def soccerway_recent(match, side, *, events=None):
     league = match["espn_league"]
     team = match[side + "Team"]
     team_id = team.get("soccerway_id")
@@ -428,7 +434,8 @@ def soccerway_recent(match, side):
     cutoff = datetime.datetime.fromisoformat(match["utcDate"])
     first_day = season_start(match["utcDate"], league)
     rows = []
-    events = soccerway_events(league)
+    if events is None:
+        events = soccerway_events(league)
     if not team_id:
         candidates = {event.get(id_field) for _, event in events.values()
                       for name_field, id_field in (("CX", "PX"), ("AF", "PY"))
@@ -1436,6 +1443,13 @@ def recent_with_supplement(match, side, primary):
     if not (primary or {}).get("games"):
         return secondary
 
+    return supplement_halves(primary, secondary)
+
+
+def supplement_halves(primary, secondary):
+    venue_games = primary.get("venue_games") or []
+    missing = [row for row in venue_games if valid_recent_half(row) is None]
+
     def match_key(row):
         opponent = team_match_key(row.get("opponent"))
         if not opponent:
@@ -1470,6 +1484,54 @@ def recent_with_supplement(match, side, primary):
                 venue_games=enriched_venue, first_half_count=len(known),
                 first_half_scored=sum(half[0] for half in known),
                 first_half_conceded=sum(half[1] for half in known))
+
+
+def export_half_index():
+    """Build an optional local index of public results for previously saved cards."""
+    index = {}
+    for league in sorted(SOCCERWAY_LEAGUES.keys() | SOCCERWAY_HISTORY_GROUPS.keys()):
+        results = []
+        for kickoff, fields in soccerway_events(league).values():
+            if "half" in soccerway_scores(fields):
+                results.append([kickoff.isoformat(), {k: fields[k] for k in
+                    "AB AC CX AF PX PY AG AH BA BB BC BD".split() if k in fields}])
+        print(league, len(results), flush=True)
+        if results:
+            index[league] = results
+    return index
+
+
+def restore_saved_halves(output, league):
+    if not league or not output.get("date") or not output.get("sections"):
+        return output
+    if league not in SOCCERWAY_LEAGUES and league not in SOCCERWAY_HISTORY_GROUPS:
+        return output
+    try:
+        cache_key = ("half_index",)
+        if cache_key not in CACHE:
+            path = BASE / "half-index.json"
+            CACHE[cache_key] = json.loads(path.read_text()) if path.exists() else {}
+        records = CACHE[cache_key].get(league)
+        if not records:
+            return output
+        sections = dict(output["sections"])
+        for side in ("home", "away"):
+            key = side + "_last5"
+            primary = sections.get(key) or {}
+            if not primary.get("games") or not any(valid_recent_half(g) is None for g in primary.get("venue_games") or []):
+                continue
+            match = {"espn_league": league, "utcDate": output["date"],
+                     side + "Team": {"name": output[side]}}
+            events = {i: (datetime.datetime.fromisoformat(day), fields)
+                      for i, (day, fields) in enumerate(records)}
+            secondary = soccerway_recent(match, side, events=events)
+            if secondary:
+                sections[key] = supplement_halves(primary, secondary)
+        updated = dict(output, sections=sections)
+        updated["data_complete"] = complete_match_data(updated)
+        return updated
+    except (OSError, KeyError, TypeError, ValueError, AttributeError):
+        return output
 
 
 def valid_recent_half(row):
@@ -3012,6 +3074,7 @@ class Handler(AccessHandler, http.server.BaseHTTPRequestHandler):
                 history = supplement_head_to_head(match, sections.get("head_to_head_last10"), verified_only=True)
                 output = dict(output, sections=dict(sections, head_to_head_last10=history))
         output = league_card(output)
+        output = restore_saved_halves(output, league)
         history = (output.get("sections") or {}).get("head_to_head_last10")
         if history and output.get("date"):
             output = dict(output, sections=dict(output["sections"], head_to_head_last10=validated_rivalry(history, output["date"][:10])))
