@@ -74,6 +74,25 @@ def run():
         restored = app.restore_saved_halves(data, "ita.3")
         assert restored["sections"]["home_last5"]["first_half_count"] == 8
         assert restored["sections"]["home_last5"]["venue_games"][0]["first_half_scored"] == 1
+    for alias, short in app.TEAM_HISTORY_ALIASES["ita.3"].items():
+        base = dict(a['venue_games'][0], opponent=alias)
+        source = dict(base, opponent=short, first_half_scored=1)
+        primary = app.summarize_team_games([base], "home")
+        def recover(*rows):
+            return app.supplement_halves(m, primary, dict(venue_games=rows))
+        assert recover(source)["first_half_count"] == 1, alias
+        assert recover(source, dict(source, first_half_scored=0)) is primary
+        for change in (dict(scored=3), dict(venue="away"), dict(date="2026-10-01")):
+            assert recover(dict(source, **change)) is primary
+        assert app.supplement_halves(dict(m, espn_league="ita.2"), primary,
+                                     dict(venue_games=[source])) is primary
+        fields = dict(AB="3", CX=short, AF="Y", PX="x", PY="y", AG="2", AH="1", BA="1", BB="0")
+        index = {"ita.3": [["2026-11-01T12:00:00Z", fields]]}
+        saved = dict(data, home=alias, sections=dict(home_last5={}, away_last5=b))
+        with patch.dict(app.CACHE, {("half_index",): index}):
+            fixed = app.restore_saved_halves(saved, "ita.3")
+            assert fixed["sections"]["home_last5"]["first_half_count"] == 1
+            assert not saved["sections"]["home_last5"]
     assert '(7/7)' in view['html'] and (not app.complete_match_data(data))
     a['venue_games'][0]['first_half_scored'] = 1
     data['season_goals'] = dict(home=dict(count=9, scored=16, conceded=8), away=b)
