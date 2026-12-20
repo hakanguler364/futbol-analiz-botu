@@ -476,7 +476,7 @@ function compareKickoff(a,b) {
  return (kickoffOrder(a)-kickoffOrder(b)) || String(a.id).localeCompare(String(b.id));
 }
 function predictionMatches(){
- const type=el('predictionType').value,min=Number(el('predictionMin').value);
+ const type=el('predictionType').value,min=['ms1','ms0','ms2'].includes(type)?50:Number(el('predictionMin').value);
  if(type==='all')return games;
  return games.filter(match=>{
   const view=results[match.id];
