@@ -59,7 +59,13 @@ function predictionColor(p){return p>=50?'#34e981':'#ff7889';}
 function analysisView(r, enabled, archive=null, fixture=null) {
 const a=r.sections?.home_last5,b=r.sections?.away_last5;
 const h=r.sections?.head_to_head_last10;
-const venueCount=(section,venue,half)=>{const rows=(section?.venue_games||section?.games||[]).filter(x=>x.venue===venue);return rows.filter(x=>half?(Number.isFinite(x.first_half_scored)&&Number.isFinite(x.first_half_conceded)):true).length;};
+const validHalf=g=>['scored','conceded'].every(k=>Number.isInteger(g[k])&&
+ Number.isInteger(g['first_half_'+k])&&g['first_half_'+k]>=0&&g['first_half_'+k]<=g[k]);
+const mismatch=[a,b].some((section,i)=>{
+ const total=r.season_goals?.[i?'away':'home'];
+ return total&&['count','scored','conceded'].some(k=>section?.[k]!==total[k]);
+});
+const venueCount=(section,venue,half)=>{const rows=(section?.venue_games||section?.games||[]).filter(x=>x.venue===venue);return rows.filter(x=>!half||validHalf(x)).length;};
 const counts={
  home:venueCount(a,'home',false),
  away:venueCount(b,'away',false),
@@ -72,22 +78,24 @@ const scoreClass=p=>p>=75?'score-green':p>=50?'score-yellow':'score-red';
 const metric=(label,value)=>'<div class="metric"><span>'+label+'</span><b>'+value+'</b></div>';
 const bar=(label,p)=>{if(p===null)return '';const v=Math.max(0,Math.min(99,Math.round(p)));return '<div class="metric"><span>'+label+'</span><b class="'+scoreClass(v)+'">'+v+' puan</b></div><div class="bar-track"><div class="bar-fill" style="width:'+v+'%;background:'+color(v)+'"></div></div>';};
 const valid=s=>s&&s.data_scope!=='season'&&Number.isFinite(s.count)&&s.count>0;
-const pct=(s,venue,field)=>{const g=(s?.venue_games||s?.games||[]).filter(x=>x.venue===venue&&Number.isFinite(x[field]));return g.length?Math.round(100*g.filter(x=>x[field]>0).length/g.length):null;};
+const pct=(s,venue,field)=>{const g=(s?.venue_games||s?.games||[]).filter(x=>x.venue===venue&&validHalf(x)&&Number.isFinite(x[field]));return g.length?Math.round(100*g.filter(x=>x[field]>0).length/g.length):null;};
 const goalCountValid=value=>Number.isInteger(value)&&value>=0;
 const verifiedVenueGames=(section,venue,scored,conceded)=>
  (section?.venue_games||section?.games||[]).filter(game=>
-  game.venue===venue&&goalCountValid(game[scored])&&goalCountValid(game[conceded]));
+  game.venue===venue&&(scored==="scored"||validHalf(game))&&goalCountValid(game[scored])&&goalCountValid(game[conceded]));
 const homeHalf=verifiedVenueGames(a,'home','first_half_scored','first_half_conceded');
 const awayHalf=verifiedVenueGames(b,'away','first_half_scored','first_half_conceded');
 const averageHalf=games=>games.reduce((sum,game)=>sum+game.first_half_scored+game.first_half_conceded,0)/games.length;
-const lambda=homeHalf.length>=5&&awayHalf.length>=5?(averageHalf(homeHalf)+averageHalf(awayHalf))/2:null;
+const homeReady=!mismatch&&homeHalf.length>=5&&homeHalf.length===counts.home;
+const awayReady=!mismatch&&awayHalf.length>=5&&awayHalf.length===counts.away;
+const lambda=homeReady&&awayReady?(averageHalf(homeHalf)+averageHalf(awayHalf))/2:null;
 const fullCounts=[verifiedVenueGames(a,'home','scored','conceded').length,
  verifiedVenueGames(b,'away','scored','conceded').length];
 const fullDataReady=(section,count)=>valid(section)&&section.count>=5&&
  goalCountValid(section.scored)&&goalCountValid(section.conceded)&&count>=5;
 
 const poissonOver=(l,k)=>l===null?null:100*(1-Math.exp(-l)*Array.from({length:k+1},(_,i)=>{let factorial=1;for(let j=2;j<=i;j++)factorial*=j;return Math.pow(l,i)/factorial;}).reduce((x,y)=>x+y,0));
-const fullLambda=fullDataReady(a,fullCounts[0])&&fullDataReady(b,fullCounts[1])?((a.scored+a.conceded)/a.count+(b.scored+b.conceded)/b.count)/2:null;
+const fullLambda=!mismatch&&fullDataReady(a,fullCounts[0])&&fullDataReady(b,fullCounts[1])?((a.scored+a.conceded)/a.count+(b.scored+b.conceded)/b.count)/2:null;
 const avg=(s,field)=>valid(s)?(s[field]/s.count):null;
 const fmtAvg=v=>v===null?'':v.toFixed(2).replace('.',',');
 const goalValueColor=v=>v===null?'':v>1?'score-green':v<1?'score-red':'';
@@ -99,13 +107,19 @@ const rankedTeam=(team,side)=>{
 const goalTableHeader='<table class="compact-table"><tr><th>Takım</th><th>Oynanan maç</th><th>Attı</th><th>Yedi</th><th>Ort. Attı</th><th>Ort. Yedi</th></tr>';
 const halfTeams=[[r.home,'home','İç saha',homeHalf],[r.away,'away','Dış saha',awayHalf]];
 const halfRows=halfTeams.map(([team,side,venue,games])=>{
+  const rate=field=>{
+   if(!games.length)return '—';
+   const n=games.filter(g=>g[field]>0).length;
+   const p=Math.round(100*n/games.length);
+   return '<strong style="color:'+(p>=75?'#34e981':'#ff8796')+'">%'+p+'</strong> <small>('+n+'/'+games.length+')</small>';
+  };
   const scored=games.reduce((sum,game)=>sum+game.first_half_scored,0);
   const conceded=games.reduce((sum,game)=>sum+game.first_half_conceded,0);
   return '<tr><td><b class="team-name-'+side+'">'+rankedTeam(team,side)+' · '+venue+'</b></td>'+
    '<td>'+counts[side]+'<br><small>İY skoru: '+games.length+'</small></td>'+(games.length?
    '<td class="'+goalValueColor(scored/games.length)+'">'+scored+'</td>'+
    '<td class="'+goalValueColor(conceded/games.length)+'">'+conceded+'</td><td>'+fmtAvg(scored/games.length)+'</td><td>'+fmtAvg(conceded/games.length)+'</td>'
-   :'<td colspan="4"></td>')+'</tr>';
+   :'<td colspan="4">—</td>')+'</tr><tr><td colspan="3">İY gol atma '+rate('first_half_scored')+'</td><td colspan="3">İY gol yeme '+rate('first_half_conceded')+'</td></tr>';
  }).join('');
 const halfMatchDetails=halfTeams.filter(([, , ,games])=>games.length)
  .map(([name,side,venue,games])=>'<h4 class="team-name-'+side+'">'+esc(name)+' · '+venue+'</h4>'+games.map(game=>{
@@ -123,19 +137,20 @@ const overIndicatorCard=(label,average,threshold,detail='')=>{
  return '<div class="system-prediction-item '+status+'"><b>'+label+'</b>'+
   (detail?'<span>'+detail+'</span>':'')+'</div>';
 };
-const halfIndicator=homeHalf.length&&awayHalf.length?(averageHalf(homeHalf)+averageHalf(awayHalf))/2:null;
+const halfIndicator=lambda;
 const halfMini=(counts.home||counts.away)?'<div class="panel half-mini-panel"><h3>⏱ İlk Yarı Gol Analizi</h3>'+
  goalTableHeader+
  halfRows+'</table>'+(halfMatchDetails?'<details class="half-detail"><summary>Maçları gör</summary>'+halfMatchDetails+'</details>':'')+'</div>':'';
 const season=r.season_goals;
 const seasonOK=valid(season?.home)&&valid(season?.away);
 const incomplete=!seasonOK||[a,b].some((x,i)=>['count','scored','conceded'].some(k=>x?.[k]!==season[i?'away':'home'][k]));
-const seasonWarning=incomplete?'<div class="data-warning amber">'+(seasonOK?'Maç geçmişi sezon tablosuyla uyuşmuyor. Analiz puanları eksik veriye dayanabilir.':'Sezon toplamı doğrulanamadı. Yalnızca mevcut maçlar gösteriliyor.')+'</div>':'';
+const seasonWarning=incomplete?'<div class="data-warning amber">'+(seasonOK?'Maç geçmişi sezon tablosuyla uyuşmuyor. Yeni puan hesaplanmadı.':'Sezon toplamı doğrulanamadı. Yalnızca mevcut maçlar gösteriliyor.')+'</div>':'';
 const goalsPanel='<div class="panel"><h3>⚽ Gol İstatistikleri '+(seasonOK?'(Lig sezonu)':'(Mevcut maçlar)')+'</h3>'+seasonWarning+goalTableHeader+[[r.home,seasonOK?season.home:a],[r.away,seasonOK?season.away:b]].map(([n,x])=>'<tr><td><b class="team-name-'+(n===r.home?'home':'away')+'">'+rankedTeam(n,n===r.home?'home':'away')+'</b></td><td>'+(x?.count??'')+'</td><td class="'+goalValueColor(avg(x,'scored'))+'">'+(valid(x)?x.scored:'—')+'</td><td class="'+goalValueColor(avg(x,'conceded'))+'">'+(valid(x)?x.conceded:'—')+'</td><td>'+fmtAvg(avg(x,'scored'))+'</td><td>'+fmtAvg(avg(x,'conceded'))+'</td></tr>').join('')+'</table></div>';
 const venueSummary=(s,venue)=>{const g=(s?.venue_games||s?.games||[]).filter(x=>x.venue===venue).slice(0,5);return g.length?g.filter(x=>x.scored>x.conceded).length+'G '+g.filter(x=>x.scored===x.conceded).length+'B '+g.filter(x=>x.scored<x.conceded).length+'M':'';};
 const venuePerformance=(s,venue)=>{const g=(s?.venue_games||s?.games||[]).filter(x=>x.venue===venue&&Number.isFinite(x.scored)&&Number.isFinite(x.conceded)).slice(0,5);if(g.length<5)return '';const wins=g.filter(x=>x.scored>x.conceded).length,losses=g.filter(x=>x.scored<x.conceded).length,draws=g.filter(x=>x.scored===x.conceded).length;if(draws>=3)return '<span class="muted">Performansı dengeli (beraberlik ağırlıklı)</span>';return wins>=3&&wins>losses?'<span class="score-green">Performansı yüksek</span>':losses>=3&&losses>wins?'<span class="score-red">Performansı düşük</span>':'<span class="muted">Performansı dengeli</span>';};
 const avgPanel='<div class="panel"><h3>🏠 Kendi Sahası / Deplasman (Son 5)</h3>'+metric('<span class="team-name-home">'+esc(r.home)+'</span> (Ev)',venueSummary(a,'home')+' · '+venuePerformance(a,'home'))+metric('<span class="team-name-away">'+esc(r.away)+'</span> (Dep)',venueSummary(b,'away')+' · '+venuePerformance(b,'away'))+'</div>';
 const orderedH2hGames=(h?.games||[]).filter(game=>
+ (!r.date||game.date<r.date.slice(0,10))&&
  /^\d{4}-\d{2}-\d{2}$/.test(game.date)&&goalCountValid(game.home_goals)&&goalCountValid(game.away_goals)
 ).sort((left,right)=>right.date.localeCompare(left.date));
 const recentH2hGames=orderedH2hGames.slice(0,10);
@@ -182,7 +197,7 @@ const h2hNotice=latestH2h.count<10
  :'';
 const rivalryLabel=(x)=>{if(!x?.count)return '';const w=Number(x.home_wins)||0,d=Number(x.draws)||0,l=Number(x.away_wins)||0;if(d>=Math.ceil(x.count*.5)||Math.abs(w-l)<=1)return 'İkili rekabet dengeli';return w>l?'Ev sahibi galibiyet üstünlüğü':'Deplasman galibiyet üstünlüğü';};
 const rivalryTag=(x)=>!x?.count?'':'<div class="metric"><span>📈 Galibiyet performansı</span><b>'+rivalryLabel(x)+'</b></div>';
-const rivalryRecent=(games,venueOnly=false)=>{const sorted=(Array.isArray(games)?games:[]).filter(g=>g&&/^\\d{4}-\\d{2}-\\d{2}/.test(String(g.date||''))&&['home','away','draw'].includes(g.winner)&&(!venueOnly||g.at_home===true)).sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,5);if(!sorted.length)return '';const hw=sorted.filter(g=>g.winner==='home').length,aw=sorted.filter(g=>g.winner==='away').length,d=sorted.length-hw-aw;const label=d>=3||hw===aw?'Dengeli':hw>aw?'Ev sahibi üstün':'Deplasman üstün';const first=sorted[0].winner;let streak=0;if(first!=='draw'){for(const g of sorted){if(g.winner!==first)break;streak++;}}return '<div class="metric"><span>Son '+sorted.length+' ikili maç</span><b>'+hw+'G Ev · '+d+'B · '+aw+'G Dep — '+label+'</b></div>'+(streak>=2?'<div class="metric"><span>🔥 Güncel galibiyet serisi</span><b>'+(first==='home'?'Ev sahibi':'Deplasman')+' üst üste '+streak+' galibiyet</b></div>':'<div class="metric"><span>Güncel galibiyet serisi</span><b>Yok</b></div>');};
+const rivalryRecent=(games,venueOnly=false)=>{const sorted=(Array.isArray(games)?games:[]).filter(g=>g&&/^\d{4}-\d{2}-\d{2}/.test(String(g.date||''))&&['home','away','draw'].includes(g.winner)&&(!venueOnly||g.at_home===true)).sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,5);if(!sorted.length)return '';const hw=sorted.filter(g=>g.winner==='home').length,aw=sorted.filter(g=>g.winner==='away').length,d=sorted.length-hw-aw;const label=d>=3||hw===aw?'Dengeli':hw>aw?'Ev sahibi üstün':'Deplasman üstün';const first=sorted[0].winner;let streak=0;if(first!=='draw'){for(const g of sorted){if(g.winner!==first)break;streak++;}}return '<div class="metric"><span>Son '+sorted.length+' ikili maç</span><b>'+hw+'G Ev · '+d+'B · '+aw+'G Dep — '+label+'</b></div>'+(streak>=2?'<div class="metric"><span>🔥 Güncel galibiyet serisi</span><b>'+(first==='home'?'Ev sahibi':'Deplasman')+' üst üste '+streak+' galibiyet</b></div>':'<div class="metric"><span>Güncel galibiyet serisi</span><b>Yok</b></div>');};
 const h2hCountRow=(label,count,total=latestH2h.count,threshold=7,percentage=false)=>{
  const green=count>=threshold;
  return '<div class="metric"'+(green?' style="background:#75e8a6;color:#102026;border-radius:5px;padding:5px 8px"':'')+
@@ -204,9 +219,16 @@ const h2hPanel='<div class="panel"><h3>🤝 Kendi Aralarındaki Son 10 Doğrulan
  (drawAlert?'<div class="recommend">⚠️ Beraberlik eğilimi yüksek — dikkat!</div>':'')+
  '<small>'+latestH2h.count+' doğrulanmış geçmiş karşılaşma. Geçmiş oranlar tahmin garantisi değildir.</small>'
  :'<small>Doğrulanmış geçmiş eşleşme bulunamadı.</small>')+h2hNotice+'</div>';
-const venueH=h?.venue_last5;
+const venueH={
+ count:venueH2hGames.length,
+ home_wins:venueH2hGames.filter(g=>g.home_goals>g.away_goals).length,
+ away_wins:venueH2hGames.filter(g=>g.home_goals<g.away_goals).length,
+ draws:venueH2hGames.filter(g=>g.home_goals===g.away_goals).length,
+ over25:venueH2hGames.filter(g=>g.home_goals+g.away_goals>=3).length,
+ kg_var:venueH2hGames.filter(g=>g.home_goals>0&&g.away_goals>0).length
+};
 const venueHPanel='<div class="panel"><h3>🏟 Kendi Aralarında Ev Sahibinin Sahasında (Son 5)</h3>'+(venueH?.count<5?'<div class="data-warning '+(venueH?.count<3?'red':'amber')+'">⚠️ SINIRLI İÇ SAHA REKABET VERİSİ <span>Bulunan: '+(venueH?.count||0)+' / 5 maç</span></div>':'')+(venueH?.count?
-rivalryResults(venueH)+rivalryTag(venueH)+rivalryRecent(h?.games,true)+
+rivalryResults(venueH)+rivalryTag(venueH)+rivalryRecent(venueH2hGames,true)+
 h2hCountRow('⚽ 2,5 Üst',venueH.over25,venueH.count,4,true)+
 h2hCountRow('🤝 KG Var',venueH.kg_var,venueH.count,4,true)+h2hHalfRow(venueH2hHalf,5)+
 '<small>'+venueH.count+'/5 doğrulanmış karşılaşma. Üst ve KG Var oranları yalnızca bu sahadaki ikili maçlara dayanır; tahmin garantisi değildir.</small>':
@@ -219,7 +241,7 @@ const homeDefenseRisk=homeHalfAttack!==null&&awayHalfDefense!==null&&homeHalfAtt
 const awayDefenseRisk=awayHalfAttack!==null&&homeHalfDefense!==null&&awayHalfAttack>75&&homeHalfDefense<40;
 const defenseRiskCount=Number(homeDefenseRisk)+Number(awayDefenseRisk);
 const halfScore=poissonOver(lambda,0),adjustedHalfScore=halfScore===null?null:Math.max(0,halfScore-15*defenseRiskCount),generalScore=poissonOver(fullLambda,1);
-const scores={over15:generalScore,homeHalf:homeHalf.length>=5?Math.round(100*homeHalf.filter(game=>game.first_half_scored>0).length/homeHalf.length):null,awayHalf:awayHalf.length>=5?Math.round(100*awayHalf.filter(game=>game.first_half_scored>0).length/awayHalf.length):null,half05:adjustedHalfScore,half15:poissonOver(lambda,1)};
+const scores={over15:generalScore,homeHalf:homeReady?Math.round(100*homeHalf.filter(game=>game.first_half_scored>0).length/homeHalf.length):null,awayHalf:awayReady?Math.round(100*awayHalf.filter(game=>game.first_half_scored>0).length/awayHalf.length):null,half05:adjustedHalfScore,half15:poissonOver(lambda,1)};
 const championsRule=r.champions_league_data_rule===true;
 let championsHalfRisk=false,championsHomeHalfRisk=false;
 let championsFullCounts=null,halfCounts=[homeHalf.length,awayHalf.length];
@@ -235,8 +257,8 @@ if(championsRule){
  const homeRows=venueResults(a,'home'),awayRows=venueResults(b,'away');
  const fullHome=latestWithScores(homeRows,'scored','conceded');
  const fullAway=latestWithScores(awayRows,'scored','conceded');
- const halfHome=latestWithScores(homeRows,'first_half_scored','first_half_conceded');
- const halfAway=latestWithScores(awayRows,'first_half_scored','first_half_conceded');
+ const halfHome=fullHome.filter(validHalf);
+ const halfAway=fullAway.filter(validHalf);
  championsFullCounts=[fullHome.length,fullAway.length];
  halfCounts=[halfHome.length,halfAway.length];
  const averageTotal=(rows,scored,conceded)=>rows.reduce((sum,row)=>sum+row[scored]+row[conceded],0)/rows.length;
@@ -258,7 +280,10 @@ if(championsRule){
   championsHomeHalfRisk=homeRisk;
  }
 }
-const msResult=matchResultScores(a,b,h);
+if(mismatch){
+ for(const key of Object.keys(scores))scores[key]=null;
+}
+const msResult=matchResultScores(mismatch?null:a,b,{...latestH2h,venue_last5:venueH});
 const verifiedAwayResults=verifiedVenueGames(b,'away','scored','conceded')
  .filter(game=>!r.date||!game.date||game.date.slice(0,10)<r.date.slice(0,10))
  .sort((left,right)=>String(right.date||'').localeCompare(String(left.date||''))).slice(0,5);
@@ -284,11 +309,11 @@ const goalConflict=goalDataReady&&msLeader&&((msLeader[0]==='MS 1'&&homeGoalEdge
 const goalConflictWarning=goalConflict?'<div class="inner" style="border:2px solid #ef4444;background:rgba(220,38,38,.12);padding:12px;border-radius:8px;margin-top:12px"><h4 style="color:#ff6b6b">⚠️ SİSTEM ÖNERİSİNDE GOL VERİSİ TUTARSIZLIĞI</h4><p>Önerilen '+msLeader[0]+' sonucu, takımların gol atma ve gol yeme ortalamalarıyla çelişiyor. Bu nedenle maç sonucu önerisi riskli olabilir; yalnızca MS puanına dayanarak karar vermeyin.</p><p><small>Ev sahibi: maç başına '+homeAttackAvg.toFixed(2)+' gol atıyor, '+homeDefenseAvg.toFixed(2)+' gol yiyor. Deplasman: maç başına '+awayAttackAvg.toFixed(2)+' gol atıyor, '+awayDefenseAvg.toFixed(2)+' gol yiyor.</small></p><small>Gol verilerinin işaret ettiği taraf: '+(homeGoalEdge>0?'Ev sahibi': 'Deplasman')+'. Bu karşılaştırma kesin maç sonucu değildir.</small></div>':'';
 
 const over25Score=poissonOver(fullLambda,2);
-const limitedMsData=(h?.venue_last5?.count??0)<3;
+const limitedMsData=(venueH.count??0)<3;
 const requiredScores=[msResult.ms1,msResult.ms0,msResult.ms2,over25Score,scores.half05];
 if(championsRule)requiredScores.push(scores.over15,scores.homeHalf);
 const insufficientSystemData=requiredScores.some(score=>!Number.isFinite(score));
-const showMissingDataRibbon=insufficientSystemData||limitedMatchData||limitedMsData;
+const showMissingDataRibbon=mismatch||counts.home!==homeHalf.length||counts.away!==awayHalf.length||insufficientSystemData||limitedMatchData||limitedMsData;
 const msReady=fullCounts.every(count=>count>=5)&&!limitedMsData;
 const marketReady={
  over15:Number.isFinite(scores.over15),
@@ -312,7 +337,7 @@ const optionRow=(market,label,score,extraRisk=false,archiveOption=true)=>{
  const points=Number.isFinite(score)?Math.round(score):null;
  if(points===null)return '';
  const green=points>=80&&!extraRisk;
- if(archiveOption&&archive&&market&&green)archive[market]=points;
+ if(!mismatch&&archiveOption&&archive&&market&&green)archive[market]=points;
  const background=green?'#75e8a6':'#000';
  const foreground=green?'#101826':'#fff';
  const status=points+' puan'+(extraRisk?' · Riskli':'');
@@ -349,11 +374,12 @@ const coverage = [
  ['İç saha ilk yarı skorları', homeHalf.length, Math.max(5, fullCounts[0]), ['halftime']],
  ['Deplasman ilk yarı skorları', awayHalf.length, Math.max(5, fullCounts[1]), ['halftime']],
  ['Genel ikili rekabet', latestH2h.count, 10, ['h2h']],
- ['Ev sahibinin sahasındaki ikili rekabet', h?.venue_last5?.count ?? 0, 5, ['venue']]
+ ['Ev sahibinin sahasındaki ikili rekabet', venueH.count ?? 0, 5, ['venue']]
 ].filter(([, , , panels]) => enabled === null || enabled.includes('systemPrediction') ||
  panels.some(panel => enabled.includes(panel)))
  .map(([label, count, target]) => ({label, count, target}));
 const predictionWarnings=[];
+if(mismatch)predictionWarnings.push('Maç sayısı veya gol toplamı sezon tablosuyla uyuşmuyor.');
 for(const [name,section,venue,full,half] of [[r.home,a,'İç saha',fullCounts[0],homeHalf.length],[r.away,b,'Dış saha',fullCounts[1],awayHalf.length]]){
  const total=section?.games?.length||0;
  if(total<5)predictionWarnings.push(esc(name)+': geçmiş maç '+total+'/5');
@@ -362,7 +388,7 @@ for(const [name,section,venue,full,half] of [[r.home,a,'İç saha',fullCounts[0]
  if(full<8)predictionWarnings.push(esc(name)+': '+venue+' örneklem sınırlı ('+full+'/8)');
 }
 if(latestH2h.count<10)predictionWarnings.push('Genel H2H: '+latestH2h.count+'/10 maç');
-if((h?.venue_last5?.count||0)<5)predictionWarnings.push('Ev sahası H2H: '+(h?.venue_last5?.count||0)+'/5 maç');
+if((venueH.count||0)<5)predictionWarnings.push('Ev sahası H2H: '+(venueH.count||0)+'/5 maç');
 if(msClose)predictionWarnings.push('MS puanları birbirine yakın.');
 if(goalConflict)predictionWarnings.push('MS puanı ile gol ortalamaları çelişiyor.');
 const predictionTile=(label,score,ready,risky=false,scoreOnly=false)=>{
