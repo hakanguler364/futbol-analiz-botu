@@ -272,6 +272,7 @@ SOCCERWAY_HISTORY_GROUPS = {
 }
 
 SOCCERWAY_LEAGUES.update({
+    "ksa.2": ("Suudi Arabistan 1. Lig", ["saudi-arabia/division-1"]),
     "tur.2": ("Türkiye 1. Lig", ["turkey/1-lig"]),
     "sui.1": ("İsviçre Süper Ligi", ["switzerland/super-league"]),
     "egy.2": ("Mısır 2. Ligi A Grubu", ["egypt/division-2-a"]),
@@ -907,6 +908,15 @@ def iddaa_fixture_key(home, away):
     return iddaa_team_key(home), iddaa_team_key(away)
 
 
+def bulletin_team_key(league, name):
+    key = iddaa_team_key(name)
+    return history_team_key(league, key) if league == "ksa.2" else key
+
+
+def bulletin_pair(league, home, away):
+    return bulletin_team_key(league, home), bulletin_team_key(league, away)
+
+
 def iddaa_daily_bulletin(day):
     bulletin_error = None
     try:
@@ -924,8 +934,12 @@ def iddaa_daily_bulletin(day):
             for expired in sorted(IDDAA_BULLETIN_ROWS)[:-7]:
                 del IDDAA_BULLETIN_ROWS[expired]
     unique_rows = {}
+    league_codes = iddaa_league_codes()
     for row in rows:
-        teams = iddaa_fixture_key(row["home"], row["away"])
+        code = league_codes.get(iddaa_league_key(row["league"]))
+        if code == "ksa.2":
+            row = dict(row, leagueId="ksa.2", league=SOCCERWAY_LEAGUES[code][0])
+        teams = bulletin_pair(code, row["home"], row["away"])
         key = (row["leagueId"], fixture_kickoff(row["kickoff"]), teams)
         previous = unique_rows.get(key)
         if previous is None or (
@@ -942,7 +956,6 @@ def iddaa_daily_bulletin(day):
         if bulletin_error:
             raise bulletin_error from exc
         return rows
-    league_codes = iddaa_league_codes()
     provider_codes = {}
     for match in fixtures:
         name = iddaa_league_key(match.get("competition", {}).get("name"))
@@ -956,7 +969,7 @@ def iddaa_daily_bulletin(day):
     for row in rows:
         name_key = iddaa_league_key(row["league"])
         league_key = league_codes.get(name_key, name_key)
-        teams = iddaa_fixture_key(row["home"], row["away"])
+        teams = bulletin_pair(league_key, row["home"], row["away"])
         active.setdefault((league_key, teams), []).append(row)
         league_ids.setdefault(league_key, row["leagueId"])
     for match in fixtures:
@@ -970,7 +983,7 @@ def iddaa_daily_bulletin(day):
             row["id"]: row
             for home_name in (home.get("name"), home.get("shortName"))
             for away_name in (away.get("name"), away.get("shortName"))
-            for row in active.get((league_key, iddaa_fixture_key(home_name, away_name)), ())
+            for row in active.get((league_key, bulletin_pair(league_key, home_name, away_name)), ())
             if abs((kickoff - fixture_kickoff(row["kickoff"])).total_seconds()) <= 1800
         }
         if compatible:
@@ -978,11 +991,14 @@ def iddaa_daily_bulletin(day):
                 next(iter(compatible.values())).update(score=scores["full"], half=scores.get("half"))
             continue
         league = {"Turkish Super Lig": "Türkiye Süper Lig", "Turkish 1. Lig": "Türkiye 1. Lig"}.get(league, league)
+        if league_key == "ksa.2":
+            league_ids[league_key] = league_key
+            league = SOCCERWAY_LEAGUES[league_key][0]
         row = {"id": f"daily:{match['id']}", "leagueId": league_ids.setdefault(league_key, league),
                "league": league, "home": home["name"], "away": away["name"],
                "kickoff": kickoff.isoformat(), "score": scores.get("full"), "half": scores.get("half")}
         rows.append(row)
-        active.setdefault((league_key, iddaa_fixture_key(row["home"], row["away"])), []).append(row)
+        active.setdefault((league_key, bulletin_pair(league_key, row["home"], row["away"])), []).append(row)
     return sorted(rows, key=lambda row: fixture_kickoff(row["kickoff"]))
 
 
@@ -1002,6 +1018,8 @@ def iddaa_close_team_name(expected, candidate):
 
 def iddaa_league_codes():
     league_codes = {
+        "Suudi Arabistan 1. Ligi": "ksa.2", "Saudi Arabia First Division": "ksa.2",
+        "Saudi Arabia Division 1": "ksa.2", "Yelo League": "ksa.2",
         "Türkiye Süper Lig": "tur.1", "İngiltere Premier Lig": "eng.1",
         "İspanya La Liga": "esp.1", "İtalya Serie A": "ita.1",
         "İtalya Serie B": "ita.2", "Almanya Bundesliga": "ger.1",
@@ -1081,10 +1099,10 @@ def iddaa_analysis_match(day, mid, *, allow_bulletin_history=False):
     if fixture is None:
         return None
     kickoff = datetime.datetime.fromisoformat(fixture["kickoff"])
-    expected = iddaa_fixture_key(fixture["home"], fixture["away"])
     league_codes = iddaa_league_codes()
     league_key = iddaa_league_key(fixture.get("league"))
     league = league_codes.get(league_key)
+    expected = bulletin_pair(league, fixture["home"], fixture["away"])
     scopes = (league, None) if league in ESPN_LEAGUES else (None,)
     for scope in scopes:
         candidates, _ = matches(day, scope)
@@ -1106,13 +1124,13 @@ def iddaa_analysis_match(day, mid, *, allow_bulletin_history=False):
             if difference > 1800:
                 continue
             names = [
-                {iddaa_team_key(match[side + "Team"].get(field)) for field in ("name", "shortName")}
+                {bulletin_team_key(league, match[side + "Team"].get(field)) for field in ("name", "shortName")}
                 for side in ("home", "away")
             ]
             exact = [bool(wanted) and wanted in variants for wanted, variants in zip(expected, names)]
             if all(exact):
                 verified[match["id"]] = match
-            elif league and match.get("espn_league") == league and difference <= 300 and sum(exact) == 1:
+            elif league and league != "ksa.2" and match.get("espn_league") == league and difference <= 300 and sum(exact) == 1:
                 side = exact.index(False)
                 if any(iddaa_close_team_name(expected[side], variant) for variant in names[side]):
                     close_matches[match["id"]] = match
@@ -1649,6 +1667,11 @@ def football_charts_results(league):
 
 
 TEAM_HISTORY_ALIASES = {
+    "ksa.2": {"alorubah": "alorobah", "alorubahfc": "alorobah", "alorouba": "alorobah",
+              "alorubahsakaka": "alorobah", "alwahda": "alwehda",
+              "alwehdamecca": "alwehda", "aljil": "aljeel",
+              "albukiryah": "albukayriyah", "albukayriah": "albukayriyah",
+              "altaee": "altai", "altaei": "altai"},
     "ita.3": {"desenzanocalvina": "desenzano", "uspergolettese1932": "pergolettese",
               "fcarzignanovalchiampo": "arzignano", "unionbrescia": "brescia",
               "atalantabcu23": "atalantau23", "calciocatania": "catania",
