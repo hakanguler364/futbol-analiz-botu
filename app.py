@@ -2222,6 +2222,131 @@ VERIFIED_H2H_RESULTS = {
 }
 
 
+# KSA2_ARCHIVE_BEGIN
+# MatchDaySync club schedules, Saudi First Division 2026/27 rounds 1-4.
+# Each tuple holds local date, hosts, visitors, FT home/away, HT home/away.
+KSA2_LEAGUE_RESULTS = (
+    ("2026-08-21", "Al Jeel", "Al Zulfi", 0, 2, 0, 1),
+    ("2026-08-21", "Al Bukayriyah", "Al Anwar", 0, 0, 0, 0),
+    ("2026-08-21", "Al Wehda", "Al Adalah", 1, 1, 0, 1),
+    ("2026-08-22", "Al Najma", "Al Jandal", 2, 1, 1, 1),
+    ("2026-08-22", "Al Orobah", "Al Raed", 0, 1, 0, 1),
+    ("2026-08-22", "Al Tai", "Al Okhdood", 0, 2, 0, 0),
+    ("2026-08-23", "Al Saqer", "Damac", 0, 0, 0, 0),
+    ("2026-08-23", "Hajer", "Jeddah", 0, 3, 0, 2),
+    ("2026-08-23", "Al Ula", "Al Jabalin", 3, 1, 2, 0),
+    ("2026-08-26", "Al Okhdood", "Al Bukayriyah", 1, 1, 1, 0),
+    ("2026-08-26", "Al Zulfi", "Al Wehda", 0, 0, 0, 0),
+    ("2026-08-26", "Al Adalah", "Al Tai", 3, 4, 0, 2),
+    ("2026-08-27", "Jeddah", "Al Najma", 1, 0, 0, 0),
+    ("2026-08-27", "Al Jabalin", "Al Jeel", 1, 0, 0, 0),
+    ("2026-08-27", "Al Jandal", "Al Saqer", 1, 1, 1, 0),
+    ("2026-08-28", "Al Raed", "Hajer", 2, 3, 1, 1),
+    ("2026-08-28", "Damac", "Al Orobah", 0, 0, 0, 0),
+    ("2026-08-28", "Al Anwar", "Al Ula", 0, 1, 0, 0),
+    ("2026-08-31", "Al Bukayriyah", "Al Adalah", 0, 1, 0, 1),
+    ("2026-08-31", "Al Saqer", "Al Okhdood", 0, 0, 0, 0),
+    ("2026-08-31", "Al Tai", "Al Jandal", 2, 1, 1, 0),
+    ("2026-09-01", "Al Jeel", "Jeddah", 0, 0, 0, 0),
+    ("2026-09-01", "Al Najma", "Al Jabalin", 1, 1, 0, 0),
+    ("2026-09-01", "Al Orobah", "Al Zulfi", 1, 1, 1, 0),
+    ("2026-09-02", "Hajer", "Al Anwar", 1, 1, 1, 0),
+    ("2026-09-02", "Al Wehda", "Damac", 2, 2, 1, 0),
+    ("2026-09-02", "Al Ula", "Al Raed", 2, 0, 2, 0),
+    ("2026-09-07", "Al Okhdood", "Al Najma", 2, 2, 2, 1),
+    ("2026-09-07", "Al Adalah", "Al Saqer", 1, 1, 1, 1),
+    ("2026-09-07", "Al Jabalin", "Al Wehda", 0, 0, 0, 0),
+    ("2026-09-08", "Al Zulfi", "Hajer", 0, 0, 0, 0),
+    ("2026-09-08", "Damac", "Al Ula", 0, 1, 0, 0),
+    ("2026-09-08", "Al Anwar", "Al Tai", 2, 0, 1, 0),
+    ("2026-09-09", "Al Raed", "Al Jeel", 3, 0, 2, 0),
+    ("2026-09-09", "Jeddah", "Al Orobah", 2, 2, 0, 2),
+    ("2026-09-09", "Al Jandal", "Al Bukayriyah", 4, 1, 2, 0),
+)
+
+# Historical H2H only, including cup and top-flight games. Local dates.
+# FootyStats (Jeel), FotMob (Ula), WorldFootball and AiScore (Orubah).
+KSA2_PRIOR_MEETINGS = (
+    ("2021-05-26", "Al Jeel", "Al Bukayriyah", 0, 1, 0, 1),
+    ("2021-01-29", "Al Bukayriyah", "Al Jeel", 0, 1, 0, 1),
+    ("2020-01-22", "Al Bukayriyah", "Al Jeel", 2, 1, 0, 0),
+    ("2019-08-27", "Al Jeel", "Al Bukayriyah", 2, 2, 1, 0),
+    ("2026-02-20", "Al Ula", "Al Tai", 3, 0, 0, 0),
+    ("2025-10-27", "Al Tai", "Al Ula", 1, 5, 1, 3),
+    ("2026-05-02", "Al Orobah", "Al Wehda", 2, 0, 1, 0),
+    ("2026-01-06", "Al Wehda", "Al Orobah", 1, 2, 0, 1),
+    ("2025-02-07", "Al Orobah", "Al Wehda", 4, 2, 2, 1),
+    ("2024-08-28", "Al Wehda", "Al Orobah", 2, 1, 1, 1),
+    ("2023-09-27", "Al Orobah", "Al Wehda", 0, 2, 0, 0),
+    ("2022-05-23", "Al Wehda", "Al Orobah", 5, 1, 2, 0),
+    ("2022-01-05", "Al Orobah", "Al Wehda", 0, 0, 0, 0),
+    ("2019-01-16", "Al Orobah", "Al Wehda", 0, 1, 0, 0),
+    ("2018-03-07", "Al Orobah", "Al Wehda", 3, 1, 2, 1),
+    ("2017-11-07", "Al Wehda", "Al Orobah", 1, 0, 1, 0),
+)
+
+
+def ksa2_key(name):
+    key = iddaa_team_key(name)
+    return {"alurubah": "alorobah", "alorubah": "alorobah", "alorouba": "alorobah",
+            "albukiryah": "albukayriyah", "albukayriah": "albukayriyah",
+            "aljil": "aljeel", "altaee": "altai", "altaei": "altai",
+            "alwahda": "alwehda", "alwehdamecca": "alwehda",
+            "aljabalain": "aljabalin", "alukhdood": "alokhdood",
+            "alnajmasc": "alnajma"}.get(key, key)
+
+
+def ksa2_enrich(output):
+    # Enrich display copies as well as new analyses. Never rewrite stored picks.
+    if (output.get("debug") or {}).get("espn_league") != "ksa.2":
+        return output
+    cutoff = str(output.get("date") or "")[:10]
+    pair = tuple(ksa2_key(output.get(s)) for s in ("home", "away"))
+    if len(cutoff) != 10 or not all(pair) or pair[0] == pair[1]:
+        return output
+    sections = dict(output.get("sections") or {})
+    start = season_start(cutoff, "ksa.2")
+    for side, team in zip(("home", "away"), pair):
+        key = side + "_last5"
+        old = sections.get(key) or {}
+        rows = [dict(r) for r in old.get("games") or []]
+        if not rows and old.get("count"):
+            continue
+        seen = {r["date"] for r in rows}
+        for date, host, visitor, a, b, ha, hb in KSA2_LEAGUE_RESULTS:
+            if not start <= date < cutoff or date in seen:
+                continue
+            names = ksa2_key(host), ksa2_key(visitor)
+            if team not in names:
+                continue
+            rev = names.index(team)
+            rows.append(dict(date=date, opponent=(visitor, host)[rev],
+                             venue=("home", "away")[rev], scored=(a, b)[rev],
+                             conceded=(b, a)[rev], first_half_scored=(ha, hb)[rev],
+                             first_half_conceded=(hb, ha)[rev]))
+            seen.add(date)
+        if len(rows) > len(old.get("games") or []):
+            sections[key] = dict(old, **summarize_team_games(rows, side),
+                                 archive_source="MatchDaySync")
+    history = sections.get("head_to_head_last10") or {}
+    games = list(history.get("games") or [])
+    for date, host, visitor, a, b, ha, hb in KSA2_PRIOR_MEETINGS + KSA2_LEAGUE_RESULTS:
+        names = ksa2_key(host), ksa2_key(visitor)
+        if date >= cutoff or set(names) != set(pair):
+            continue
+        rev = names.index(pair[0])
+        games.append(dict(date=date, at_home=not rev, home_goals=(a, b)[rev],
+                          away_goals=(b, a)[rev], half_goals=((ha, hb), (hb, ha))[rev]))
+    if games:
+        sections["head_to_head_last10"] = validated_rivalry(
+            dict(history, games=games, archive_source="FootyStats / FotMob / AiScore / WorldFootball / MatchDaySync"), cutoff)
+    debug = dict(output["debug"])
+    debug["section_counts"] = {k: (sections.get(k) or {}).get("count") for k in
+                               ("home_last5", "away_last5", "head_to_head_last10")}
+    return dict(output, sections=sections, debug=debug)
+# KSA2_ARCHIVE_END
+
+
 def validated_rivalry(history, cutoff):
     # Scores are in the order of today's pairing, including reverse fixtures.
     days = {}
@@ -2513,6 +2638,7 @@ def analyze_uncached(match):
               "source": match.get("source"), "league": match.get("espn_league"),
               "team_ids": [match.get("home_espn_id"), match.get("away_espn_id")],
               "errors": output["errors"], "counts": output["debug"]["section_counts"]}, ensure_ascii=False), flush=True)
+    output = ksa2_enrich(output)
     CACHE[cache_key] = {"time": time.time(), "result": output}
     return output
 
@@ -3100,6 +3226,7 @@ class Handler(AccessHandler, http.server.BaseHTTPRequestHandler):
             pass
 
     def analysis_response(self, output):
+        output = ksa2_enrich(output)
         league = (output.get("debug") or {}).get("espn_league")
         if league == "fra.2" and output.get("sections") and output.get("date"):
             home, away = (output.get(side) for side in ("home", "away"))
