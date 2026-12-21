@@ -1667,7 +1667,7 @@ def football_charts_results(league):
 
 
 TEAM_HISTORY_ALIASES = {
-    "ksa.2": {"alorubah": "alorobah", "alorubahfc": "alorobah", "alorouba": "alorobah",
+    "ksa.2": {"alurubah": "alorobah", "alorubah": "alorobah", "alorubahfc": "alorobah", "alorouba": "alorobah",
               "alorubahsakaka": "alorobah", "alwahda": "alwehda",
               "alwehdamecca": "alwehda", "aljil": "aljeel",
               "albukiryah": "albukayriyah", "albukayriah": "albukayriyah",
