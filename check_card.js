@@ -16,3 +16,16 @@ assert.equal(render({view},null),view);
 assert.equal(render(data,[]).html,'');
 assert(!render(data,['h2h']).html.includes('MS1'));
 console.log('Card checks passed');
+
+for(const [panel,limit,min] of [['h2h',10,7],['venue',5,5]]){
+ for(let n=0;n<=limit;n++)for(let yes=0;yes<=n;yes++){
+  const games=Array.from({length:n},(_,i)=>({date:'2026-11-'+(10+i),home_goals:1,away_goals:Number(i<yes),at_home:true}));
+  const html=render({...data,sections:{head_to_head_last10:{games}}},[panel]).html;
+  for(const [label,k] of [['KG Var',yes],['KG Yok',n-yes]]){
+   if(!n){assert(!html.includes(label+' 0/0'));continue;}
+   const color=k>=min?'#75e8a6;color:#102026':'#ac2038;color:#fff';
+   assert(html.includes(color+'">'+label+' '+k+'/'+n+' · %'+Math.round(100*k/n)),panel+' '+label+' '+k+'/'+n);
+  }
+ }
+}
+console.log('KG checks passed');
