@@ -1,4 +1,4 @@
-const CARD_VERSION='compact-20261220-1';
+const CARD_VERSION='compact-20261226-kg1';
 function currentAnalysis(data, enabled, fixture=null){
  if(data.sections || !data.view)return analysisView(data,enabled,null,fixture);
  if(data.view.cardVersion===CARD_VERSION)return data.view;
@@ -209,6 +209,15 @@ const h2hCountRow=(label,count,total=latestH2h.count,threshold=7,percentage=fals
  return '<div class="metric"'+(green?' style="background:#75e8a6;color:#102026;border-radius:5px;padding:5px 8px"':'')+
   '><span>'+label+'</span><b class="'+(green?'':'score-red')+'">'+count+'/'+total+(percentage?' — %'+Math.round(100*count/total):'')+'</b></div>';
 };
+const kgBoxes=({count,kg_var},limit)=>{
+ if(!count)return '';
+ const badge=(label,n)=>{
+  const green=limit===5?n===5:n>=7;
+  const colors=green?'background:#75e8a6;color:#102026':'background:#ac2038;color:#fff';
+  return '<span style="flex:1;text-align:center;font-weight:800;border-radius:6px;padding:6px 2px;'+colors+'">'+label+' '+n+'/'+count+' · %'+Math.round(100*n/count)+'</span>';
+ };
+ return '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0">'+badge('KG Var',kg_var)+badge('KG Yok',count-kg_var)+'</div>';
+};
 const rivalryResults=record=>{
  const {home_wins:w,away_wins:l,draws:d,count:n}=record;
  if(![w,l,d].every(v=>Number.isInteger(v)&&v>=0)||w+l+d!==n)
@@ -217,7 +226,7 @@ const rivalryResults=record=>{
 };
 const h2hPanel='<div class="panel"><h3>🤝 Kendi Aralarındaki Son 10 Doğrulanmış Maç</h3>'+
  (latestH2h.count?rivalryResults(latestH2h)+rivalryTag(latestH2h)+metric('🤝 Beraberlik oranı','%'+drawRate+' ('+latestH2h.draws+'/'+latestH2h.count+')')+
- h2hCountRow('⚽ 2,5 Üst',latestH2h.over25,latestH2h.count,7,true)+h2hCountRow('🤝 KG Var',latestH2h.kg_var,latestH2h.count,7,true)+h2hHalfRow(generalH2hHalf,10)+
+ h2hCountRow('⚽ 2,5 Üst',latestH2h.over25,latestH2h.count,7,true)+kgBoxes(latestH2h,10)+h2hHalfRow(generalH2hHalf,10)+
  (drawAlert?'<div class="recommend">⚠️ Beraberlik eğilimi yüksek — dikkat!</div>':'')+
  '<small>'+latestH2h.count+' doğrulanmış geçmiş karşılaşma. Geçmiş oranlar tahmin garantisi değildir.</small>'
  :'<small>Doğrulanmış geçmiş eşleşme bulunamadı.</small>')+h2hNotice+'</div>';
@@ -232,8 +241,8 @@ const venueH={
 const venueHPanel='<div class="panel"><h3>🏟 Kendi Aralarında Ev Sahibinin Sahasında (Son 5)</h3>'+(venueH?.count<5?'<div class="data-warning '+(venueH?.count<3?'red':'amber')+'">⚠️ SINIRLI İÇ SAHA REKABET VERİSİ <span>Bulunan: '+(venueH?.count||0)+' / 5 maç</span></div>':'')+(venueH?.count?
 rivalryResults(venueH)+rivalryTag(venueH)+
 h2hCountRow('⚽ 2,5 Üst',venueH.over25,venueH.count,4,true)+
-h2hCountRow('🤝 KG Var',venueH.kg_var,venueH.count,4,true)+h2hHalfRow(venueH2hHalf,5)+
-'<small>'+venueH.count+'/5 doğrulanmış karşılaşma. Üst ve KG Var oranları yalnızca bu sahadaki ikili maçlara dayanır; tahmin garantisi değildir.</small>':
+kgBoxes(venueH,5)+h2hHalfRow(venueH2hHalf,5)+
+'<small>'+venueH.count+'/5 doğrulanmış karşılaşma. Üst, KG Var ve KG Yok oranları yalnızca bu sahadaki ikili maçlara dayanır; tahmin garantisi değildir.</small>':
 '<small>Bu sahada doğrulanmış karşılaşma bulunamadı.</small>')+'</div>';
 const homeAttack=avg(a,'scored'),awayConcede=avg(b,'conceded'),awayAttack=avg(b,'scored'),homeConcede=avg(a,'conceded');
 const comparePanel='<div class="panel"><h3>📊 Karşılaştırmalı Analiz (90 Dakika)</h3>'+[['🏠 Ev sahibi gol atma (Ort.)',homeAttack],['🏠 Ev sahibi gol yeme (Ort.)',homeConcede],['✈️ Deplasman gol atma (Ort.)',awayAttack],['✈️ Deplasman gol yeme (Ort.)',awayConcede]].map(([n,v])=>'<div class="metric"><span>'+n+'</span><b class="'+goalValueColor(v)+'">'+fmtAvg(v)+'</b></div><div class="bar-track"><div class="bar-fill" style="width:'+(v===null?0:Math.min(100,v/2*100))+'%;background:'+(v===null?'#68798e':v<0.85?'#ff7c99':v>=1.25?'#43e982':'#ffe05a')+'"></div></div>').join('')+'<small>Genel maç ortalaması; ilk yarı ortalaması değildir.</small></div>';
