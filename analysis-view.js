@@ -183,15 +183,17 @@ const venueH2hHalf=h2hHalfStats(venueH2hGames,5,4);
 const h2hHalfBonus=generalH2hHalf.bonus+venueH2hHalf.bonus;
 const formatBonus=bonus=>'+'+bonus.toFixed(2).replace('.',',');
 const halfBonusLabel='İkili rekabet katkısı';
+const rivalryBox=(label,detail,green)=>{
+ const bg=green?'#75e8a6':'#ff9ca7';
+ return '<div class="metric" style="background:'+bg+';color:#102026;border-radius:6px;padding:5px 8px;margin:4px 0;flex-wrap:wrap;gap:4px"><span style="color:inherit">'+label+'</span><b style="color:inherit">'+detail+'</b></div>';
+};
 const h2hHalfRow=(stats,requiredGames)=>{
  const label='İY 0,5 Üst';
  if(!stats.verified) return metric(label,'Devre skoru doğrulanamadı');
  const detail=stats.over+'/'+stats.verified+' · '+stats.verified+'/'+requiredGames+
   ' devre skoru doğrulandı · '+formatBonus(stats.bonus);
  if(stats.verified!==requiredGames) return metric(label,detail);
- const colors=stats.bonus>0?'background:#75e8a6;color:#102026':'background:#000;color:#fff';
- return '<div class="metric" style="'+colors+
-  ';border-radius:5px;padding:5px 8px"><span>'+label+'</span><b>'+detail+'</b></div>';
+ return rivalryBox(label,detail,stats.bonus>0);
 };
 const fullOverBonus=latestH2h.count===10&&latestH2h.over25>=7?0.5:0;
 const fullOverIndicator=fullLambda===null?null:fullLambda+fullOverBonus;
@@ -205,9 +207,8 @@ const rivalryLabel=(x)=>{if(!x?.count)return '';const w=Number(x.home_wins)||0,d
 const rivalryTag=(x)=>!x?.count?'':'<div class="metric"><span>📈 Galibiyet performansı</span><b>'+rivalryLabel(x)+'</b></div>';
 const rivalryRecent=(games,venueOnly=false)=>{const sorted=(Array.isArray(games)?games:[]).filter(g=>g&&/^\d{4}-\d{2}-\d{2}/.test(String(g.date||''))&&['home','away','draw'].includes(g.winner)&&(!venueOnly||g.at_home===true)).sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,5);if(!sorted.length)return '';const hw=sorted.filter(g=>g.winner==='home').length,aw=sorted.filter(g=>g.winner==='away').length,d=sorted.length-hw-aw;const label=d>=3||hw===aw?'Dengeli':hw>aw?'Ev sahibi üstün':'Deplasman üstün';const first=sorted[0].winner;let streak=0;if(first!=='draw'){for(const g of sorted){if(g.winner!==first)break;streak++;}}return '<div class="metric"><span>Son '+sorted.length+' ikili maç</span><b>'+hw+'G Ev · '+d+'B · '+aw+'G Dep — '+label+'</b></div>'+(streak>=2?'<div class="metric"><span>🔥 Güncel galibiyet serisi</span><b>'+(first==='home'?'Ev sahibi':'Deplasman')+' üst üste '+streak+' galibiyet</b></div>':'<div class="metric"><span>Güncel galibiyet serisi</span><b>Yok</b></div>');};
 const h2hCountRow=(label,count,total=latestH2h.count,threshold=7,percentage=false)=>{
- const green=count>=threshold;
- return '<div class="metric"'+(green?' style="background:#75e8a6;color:#102026;border-radius:5px;padding:5px 8px"':'')+
-  '><span>'+label+'</span><b class="'+(green?'':'score-red')+'">'+count+'/'+total+(percentage?' — %'+Math.round(100*count/total):'')+'</b></div>';
+ const detail=count+'/'+total+(percentage?' — %'+Math.round(100*count/total):'');
+ return rivalryBox(label,detail,count>=threshold);
 };
 const rivalryResults=record=>{
  const {home_wins:w,away_wins:l,draws:d,count:n}=record;
