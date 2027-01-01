@@ -1,0 +1,640 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>İddaa Bülteni</title>
+<style>
+/* SHARED_DASHBOARD_STYLES */
+main { width:100%;max-width:none }
+.bulletin { display:grid;grid-template-columns:clamp(60px, 15vw, 96px) minmax(0,1fr);gap:8px;align-items:start }
+.bulletin > section { min-width:0 }
+.bulletin aside button { padding:6px 4px;text-align:center;font-size:12px }
+.bulletin aside { display:grid;gap:6px; position:sticky;top:8px;max-height:85vh;overflow:auto }
+.bulletin button { width:100%;text-align:left;margin:0;overflow-wrap:anywhere }
+.bulletin button[aria-pressed="true"], .bulletin .load-match { background:#087568;color:#fff }
+.bulletin summary { padding:6px 8px;cursor:pointer;font-size:13px;font-weight:500;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
+.match-row { display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:6px;align-items:center;white-space:normal }
+.match-ready { color:#86efac;font-size:12px;font-weight:700;white-space:nowrap }
+.match-teams { min-width:0;overflow-wrap:anywhere }
+.match-score { grid-column:4;text-align:right;white-space:nowrap; color:#86efac;font-weight:700;font-variant-numeric:tabular-nums }
+.bulletin details.card { margin:0 0 4px;padding:0;min-width:0 }
+.bulletin details[open] summary { white-space:normal;overflow-wrap:anywhere }
+.bulletin details > :not(summary) { margin:0 8px 6px;width:calc(100% - 16px) }
+.bulletin h2 { margin:0 0 8px;font-size:18px }
+.bulletin a, main > a { color:#5eead4 }
+.bulletin-time-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-width:360px;margin:8px 0}
+.bulletin-time-fields label{display:grid;gap:4px;min-width:0}
+.bulletin-time-fields input{width:100%;min-width:0;box-sizing:border-box}
+
+#highScores{display:grid;gap:8px;margin:12px 0;width:100%;min-width:0}
+.prediction-category{width:100%;box-sizing:border-box;border:1px solid #3c4c60;border-radius:9px;overflow:hidden;background:transparent;padding:0;margin:0}
+.prediction-category > summary{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:12px;cursor:pointer;padding:12px;list-style:none}
+.prediction-category > summary::-webkit-details-marker{display:none}
+.prediction-category > summary:focus-visible{outline:2px solid #86efac;outline-offset:-3px}
+.prediction-category[open] > summary{background:rgba(80,160,115,.12);border-bottom:1px solid #3c4c60}
+.prediction-category-label{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere;font-weight:700;font-size:16px;line-height:1.3}
+.prediction-category-label small{font-weight:400;font-size:12px;opacity:.8}
+.prediction-count{font-size:23px;font-weight:700;color:#86efac;font-variant-numeric:tabular-nums}
+.prediction-arrow{font-size:20px;line-height:1;transition:transform .15s}
+.prediction-category[open] .prediction-arrow{transform:rotate(90deg)}
+.prediction-list{list-style:none;padding:0 12px;margin:0}
+.prediction-list li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid rgba(128,145,165,.25);font-size:14px}
+.prediction-list li:last-child{border-bottom:0}
+.prediction-list .prediction-match{min-width:0;overflow-wrap:anywhere}
+.prediction-list .prediction-points{font-weight:700;color:#86efac;white-space:nowrap}
+.prediction-empty{padding:12px;margin:0;font-size:13px;opacity:.8}
+@media(max-width:400px){.prediction-category > summary{gap:8px;padding:10px}.prediction-category-label{font-size:14px}.prediction-list li{gap:6px;font-size:12px}}
+</style><style id="bulletin-time-controls-hidden">.bulletin-time-fields,#bulletinAllDay{display:none!important}</style><style id="compact-historical-card-styles">
+#fixtures .hc-completed{padding:4px;min-width:0}
+#fixtures .hc-completed>summary{padding:3px 0}
+#fixtures .hc-completed .match-row{display:flex!important;align-items:center;gap:5px;font-size:11px;min-width:0}
+#fixtures .hc-completed .match-row>time{font-size:11px;flex:0 0 auto}
+#fixtures .hc-completed .match-teams{display:grid!important;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:4px;flex:1;min-width:0;font-size:11px;line-height:1.25}
+#fixtures .hc-completed .hc-home,#fixtures .hc-completed .hc-away{overflow-wrap:anywhere;min-width:0}
+#fixtures .hc-completed .hc-away{text-align:right}
+#fixtures .hc-completed .match-score{color:#86efac;font-size:13px;white-space:nowrap;text-align:center}
+#fixtures .hc-completed .match-ready{display:none!important}
+.hc-card{background:#10263a;color:#e5edf5;border:1px solid #35536d;border-radius:6px;padding:5px;display:grid;gap:4px;min-width:0;font-size:11px;line-height:1.25}
+.hc-caption{font-size:10px;color:#93c5fd;font-weight:600}
+.hc-points{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
+.hc-point{display:flex;justify-content:space-between;align-items:center;padding:4px;gap:3px;border-radius:4px;color:white;font-size:11px;min-width:0}
+.hc-neutral{background:#374151}.hc-hit{background:#15803d}.hc-miss{background:#dc2626}.hc-waiting{background:#854d0e}
+.hc-panel{background:#203449;border-radius:4px;padding:3px;min-width:0}
+.hc-panel table{width:100%;border-collapse:collapse;table-layout:fixed;margin:0;font-size:11px;line-height:1.3}
+.hc-panel th,.hc-panel td{padding:2px 3px!important;vertical-align:middle;text-align:center;overflow-wrap:anywhere;border:none!important;color:inherit}
+.hc-panel th:first-child,.hc-panel td:first-child{width:52%;text-align:left}
+.hc-panel .hc-heading th{text-align:left;width:auto;color:#93c5fd;font-size:10px;padding-top:4px!important}
+.hc-rivalry tr:not(.hc-extra) td:nth-child(2){color:#86efac}.hc-rivalry tr:not(.hc-extra) td:nth-child(3){color:#fcd34d}.hc-rivalry tr:not(.hc-extra) td:nth-child(4){color:#fca5a5}
+.hc-extra td{color:#cbd5e1;font-size:10px;text-align:left}
+.hc-note{margin:0!important;font-size:10px;line-height:1.3;color:#cbd5e1}
+.hc-original{margin-top:4px}.hc-original>summary{font-size:11px;color:#cbd5e1;cursor:pointer;padding:3px}
+#fixtures .hc-completed .match-teams>.hc-home{grid-column:1!important;grid-row:1!important} #fixtures .hc-completed .match-teams>.match-score{grid-column:2!important;grid-row:1!important} #fixtures .hc-completed .match-teams>.hc-away{grid-column:3!important;grid-row:1!important}
+.hc-h2h-inline{display:grid;gap:4px}
+.hc-h2h-section+ .hc-h2h-section{border-top:1px solid #35536d;padding-top:3px}
+.hc-h2h-heading{color:#93c5fd;font-size:10px;font-weight:700}
+.hc-h2h-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:6px;margin:2px 0}
+.hc-h2h-team{display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0;flex-wrap:wrap}
+.hc-h2h-team b{font-size:11px;min-width:0;overflow-wrap:anywhere;line-height:1.2}
+.hc-h2h-team:last-child{flex-direction:row-reverse;text-align:right;justify-content:space-between;border-left:1px solid #35536d;padding-left:5px}
+.hc-h2h-counts{white-space:nowrap;font-size:10px;font-weight:700;letter-spacing:.1px}
+.hc-h2h-win{color:#86efac}.hc-h2h-draw{color:#fcd34d}.hc-h2h-loss{color:#fca5a5}
+.hc-h2h-extra{font-size:10px;text-align:center;color:#cbd5e1}
+
+.hc-h2h-pair.hc-h2h-single{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:4px}
+.hc-h2h-single .hc-h2h-name{min-width:0;overflow-wrap:anywhere;font-size:11px;line-height:1.2}
+.hc-h2h-single .hc-h2h-name:last-child{text-align:right}
+.hc-h2h-single .hc-h2h-counts{text-align:center}
+.hc-h2h-single .hc-h2h-counts{display:inline-flex;gap:7px;font-size:13px;font-weight:800;align-items:center} .hc-h2h-single .hc-h2h-name{font-size:12px;font-weight:700} .hc-h2h-heading{font-size:11px;font-weight:800} .hc-h2h-extra{font-size:11px;font-weight:600} .hc-card .hc-panel:not(.hc-rivalry) table{font-size:12px} .hc-card .hc-panel:not(.hc-rivalry) td{font-weight:700} .hc-card .hc-panel:not(.hc-rivalry) td.hc-goals-positive{color:#86efac} .hc-card .hc-panel:not(.hc-rivalry) td.hc-goals-negative{color:#fca5a5}</style><style>.hc-pre-good{background:#15803d}.hc-pre-low{background:#b91c1c}</style><style>.hc-h2h-boxes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin-top:4px}.hc-h2h-boxes .hc-point{padding:5px 6px;color:#fff;font-weight:700}.hc-h2h-boxes b{font-size:13px}</style></head>
+<body><main>
+<nav id="accountNav" hidden aria-label="Hesap">
+<a href="/sonuclar">Sonuçlar</a>
+<a href="/admin" hidden>Üyeleri Yönet</a>
+<button type="button" id="signOut">Çıkış yap</button>
+<span id="accountMessage" role="status"></span>
+</nav>
+<h1>İddaa Bülteni</h1>
+<label>Maç tarihi <input type="date" id="day"></label>
+<div class="bulletin-time-fields">
+ <label>Başlangıç saati <input type="time" id="bulletinFrom"></label>
+ <label>Bitiş saati <input type="time" id="bulletinTo"></label>
+</div>
+<button type="button" id="bulletinAllDay">Tüm Gün</button>
+<p id="status" role="status"></p>
+<section aria-labelledby="highTitle">
+ <h2 id="highTitle">Uygun Tahminler</h2>
+ <p id="highStatus" role="status"></p>
+ <button type="button" id="loadPending">Verileri yükle</button>
+ <div id="highScores"></div>
+</section>
+<div class="bulletin">
+<div><h2>Ligler</h2><aside id="leagues" aria-label="Lig seçimi"></aside></div>
+<section aria-label="Maçlar"><h2>Maçlar</h2><div id="fixtures"></div></section>
+</div>
+</main>
+<script>
+/* SHARED_ANALYSIS_VIEW */
+const enabledPanels = /* ENABLED_PANELS */ null;
+const day = document.getElementById('day');
+const fromTime = document.getElementById('bulletinFrom');
+const toTime = document.getElementById('bulletinTo');
+let selectedLeague = '';
+const status = document.getElementById('status');
+const leagues = document.getElementById('leagues');
+const fixtures = document.getElementById('fixtures');
+const timeFormat = new Intl.DateTimeFormat('tr-TR',{timeZone:'Europe/Istanbul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const dateFormat = new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Istanbul',year:'numeric',month:'2-digit',day:'2-digit'});
+function turkishLeagueName(name) {
+ const names = {
+  'Swiss Super League': 'İsviçre Süper Ligi',
+  'Turkish Super Lig': 'Türkiye Süper Lig',
+  'French Ligue 1': 'Fransa Ligue 1',
+  'Italian Serie A': 'İtalya Serie A',
+  'Italian Serie B': 'İtalya Serie B',
+  'English Premier League': 'İngiltere Premier Lig',
+  'English League Championship': 'İngiltere Championship',
+  'German Bundesliga': 'Almanya Bundesliga',
+  'German 2. Bundesliga': 'Almanya 2. Bundesliga',
+  'Spanish LALIGA': 'İspanya La Liga',
+  'Spanish LALIGA 2': 'İspanya 2. Lig',
+  'Dutch Eredivisie': 'Hollanda Eredivisie',
+  'Dutch Keuken Kampioen Divisie': 'Hollanda 2. Lig',
+  'Belgian Pro League': 'Belçika Pro Lig',
+  'Austrian Bundesliga': 'Avusturya Bundesliga',
+  'Danish Superliga': 'Danimarka Süper Ligi',
+  'Swedish Allsvenskan': 'İsveç Allsvenskan',
+  'Norwegian Eliteserien': 'Norveç Eliteserien',
+  'Greek Super League': 'Yunanistan Süper Ligi',
+  'Portuguese Primeira Liga': 'Portekiz 1. Lig',
+  'Russian Premier League': 'Rusya Premier Lig',
+  'Scottish Premiership': 'İskoçya Premiership',
+  'Coupe de France': 'Fransa Kupası'
+ };
+ return Object.hasOwn(names, name) ? names[name] : name;
+}
+let request = 0;
+let rows = [];
+let results = new Map();
+let readyViews = new Map();
+const visibleCards = new Map();
+let analysisQueue = Promise.resolve();
+const highStatus = document.getElementById('highStatus');
+const highScores = document.getElementById('highScores');
+const loadPending = document.getElementById('loadPending');
+const predictionCategories = [
+ {market:'half05', label:'İlk Yarı 0.5 ÜST Tahminleri', threshold:80, inclusive:true},
+ {market:'over15', label:'Maç Sonucu 1.5 ÜST Tahminleri', threshold:80, inclusive:true},
+ {market:'ms1', label:'Maç Sonucu 1 Tahminleri', threshold:50, inclusive:true},
+ {market:'ms0', label:'Maç Sonucu 0 Tahminleri', threshold:50, inclusive:true},
+ {market:'ms2', label:'Maç Sonucu 2 Tahminleri', threshold:50, inclusive:true}
+];
+let openPredictionCategory = null;
+let summaries = {};
+let bulkRunning = false;
+
+// The analysis providers do not cover these bulletin competitions.
+const unsupportedAnalysisLeagues = new Set(['33472', '33807', '78382', '33492']);
+const supportsBatchAnalysis = row => !unsupportedAnalysisLeagues.has(String(row.leagueId));
+
+function rememberAnalysis(id, view) {
+ readyViews.set(id, view);
+ summaries[id] = predictionCategories.flatMap(({market,threshold,inclusive}) => {
+  const raw = view.scores?.[market];
+  if (!view.marketReady?.[market] || !Number.isFinite(raw)) return [];
+  const score = Math.round(raw);
+  return (inclusive ? score >= threshold : score > threshold) ? [{market,score}] : [];
+ });
+}
+
+function matchesBulletinTime(row) {
+ const from = fromTime.value, to = toTime.value;
+ if (!from && !to) return true;
+ const kickoff = new Date(row.kickoff);
+ if (!Number.isFinite(kickoff.getTime())) return false;
+ const time = timeFormat.format(kickoff);
+ if (from && to && from > to) return time >= from || time <= to;
+ return (!from || time >= from) && (!to || time <= to);
+}
+
+function pendingAnalyses() {
+ return rows.filter(row => matchesBulletinTime(row) &&
+  supportsBatchAnalysis(row) && !readyViews.has(row.id));
+}
+
+function drawHighScores(message = '') {
+ const ready = rows.filter(row => matchesBulletinTime(row) && Object.hasOwn(summaries, row.id));
+ const pending = pendingAnalyses().length;
+ const skipped = rows.filter(row => !supportsBatchAnalysis(row) && !Object.hasOwn(summaries, row.id)).length;
+ const picks = ready.flatMap(row => summaries[row.id].map(({market,score}) => ({row,market,score})));
+ highStatus.textContent = readyViews.size + ' analiz yüklendi · ' + pending + ' bekliyor · ' +
+  picks.length + ' uygun tahmin' + (skipped ? ' · ' + skipped + ' otomatik analiz dışında' : '') + (message ? ' · ' + message : '');
+ loadPending.disabled = bulkRunning || !pending;
+ const fragment = document.createDocumentFragment();
+ for (const {market,label,threshold,inclusive} of predictionCategories) {
+  const items = picks.filter(pick => pick.market === market)
+   .sort((a,b) => Date.parse(a.row.kickoff) - Date.parse(b.row.kickoff));
+  const details = document.createElement('details');
+  details.className = 'prediction-category';
+  details.dataset.market = market;
+  details.open = openPredictionCategory === market;
+  const summary = document.createElement('summary');
+  const heading = document.createElement('span');
+  heading.className = 'prediction-category-label';
+  heading.textContent = label;
+  const note = document.createElement('small');
+  note.textContent = threshold + (inclusive ? ' puan ve üzeri' : ' puan üzeri');
+  heading.append(note);
+  const count = document.createElement('strong');
+  count.className = 'prediction-count';
+  count.textContent = items.length;
+  count.setAttribute('aria-label',items.length + ' maç');
+  const arrow = document.createElement('span');
+  arrow.className = 'prediction-arrow';
+  arrow.textContent = '›';
+  arrow.setAttribute('aria-hidden','true');
+  summary.append(heading,count,arrow);
+  details.append(summary);
+  summary.addEventListener('click', event => {
+   event.preventDefault();
+   openPredictionCategory = details.open ? null : market;
+   for (const category of highScores.querySelectorAll('.prediction-category')) {
+    category.open = category.dataset.market === openPredictionCategory;
+   }
+  });
+  if (items.length) {
+   const list = document.createElement('ul');
+   list.className = 'prediction-list';
+   for (const {row,score} of items) {
+    const item = document.createElement('li');
+    const kickoff = document.createElement('time');
+    kickoff.dateTime = row.kickoff;
+    kickoff.textContent = timeFormat.format(new Date(row.kickoff));
+    const match = document.createElement('span');
+    match.className = 'prediction-match';
+    match.textContent = row.home + ' – ' + row.away;
+    const points = document.createElement('strong');
+    points.className = 'prediction-points';
+    points.textContent = score + ' puan';
+    item.append(kickoff,match,points);
+    list.append(item);
+   }
+   details.append(list);
+  } else {
+   const empty = document.createElement('p');
+   empty.className = 'prediction-empty';
+   empty.textContent = 'Bu kategoride uygun tahmin yok.';
+   details.append(empty);
+  }
+  fragment.append(details);
+ }
+ highScores.replaceChildren(fragment);
+}
+
+function requestAnalysis(row, date, cache) {
+ if (cache.has(row.id)) return cache.get(row.id);
+ const pending = analysisQueue.then(() => {
+  if (cache !== results) throw new Error('Bülten tarihi değişti.');
+  return get('/api/analyze/iddaa/' + encodeURIComponent(row.id) + '?date=' + encodeURIComponent(date));
+ })
+  .then(data => {
+   const view = data.sections ? analysisView(data, enabledPanels) : data.view || analysisView(data, enabledPanels);
+   if (date === day.value && cache === results && (view.hasAnalysisData || view.hasMatchHistory)) {
+    rememberAnalysis(row.id, view);
+    visibleCards.get(row.id)?.(view);
+    drawHighScores();
+   }
+   if (!(view.hasAnalysisData || view.hasMatchHistory)) cache.delete(row.id);
+   return view;
+  }).catch(error => {
+   cache.delete(row.id);
+   throw error;
+  });
+ cache.set(row.id, pending);
+ analysisQueue = pending.catch(() => {});
+ return pending;
+}
+
+loadPending.addEventListener('click', async () => {
+ if (bulkRunning) return;
+ bulkRunning = true;
+ fixtures.querySelectorAll(".load-match").forEach(button => { button.disabled = true; });
+ const date = day.value;
+ const cache = results;
+ const pending = pendingAnalyses();
+ const batchSize = 5;
+ let failures = 0;
+ let stopped = false;
+ try {
+  for (let offset = 0; offset < pending.length && cache === results && !stopped; offset += batchSize) {
+   const batch = pending.slice(offset, offset + batchSize);
+   for (const row of batch) {
+    if (cache !== results) break;
+    if (!matchesBulletinTime(row)) continue;
+    drawHighScores('Yükleniyor · ' + timeFormat.format(new Date(row.kickoff)) + ' · ' + row.home + ' – ' + row.away);
+    try {
+     await requestAnalysis(row, date, cache);
+    } catch (error) {
+     failures += 1;
+     if (!error.httpStatus || error.httpStatus === 429 || error.httpStatus >= 500) {
+      stopped = true;
+      break;
+     }
+    }
+   }
+   if (!stopped && cache === results && offset + batchSize < pending.length) {
+    await new Promise(resolve => setTimeout(resolve, 1000));
+   }
+  }
+ } finally {
+  bulkRunning = false;
+  fixtures.querySelectorAll(".load-match").forEach(button => { button.disabled = false; });
+  const message = stopped ? 'Bağlantı veya sunucu hatası · Yükleme duraklatıldı' :
+   failures ? failures + ' istek tamamlanamadı' : '';
+  drawHighScores(cache === results ? message : '');
+ }
+});
+async function get(url, options) {
+ const response = await fetch(url, options);
+ if(response.status === 401) { location.reload(); throw new Error("Oturum sona erdi."); }
+ const data = await response.json();
+ if (!response.ok) {
+  const error = new Error(data.error || 'İstek tamamlanamadı.');
+  error.matchUnverified = data.match_unverified === true;
+  error.httpStatus = response.status;
+  throw error;
+ }
+ return data;
+}
+function compactCompletedCard(output,row,view,details,line,kickoff,teams,ready,rowScore){
+ const c=view.compactHistory;
+ const isPair=x=>Array.isArray(x)&&x.length===2&&x.every(n=>Number.isInteger(n)&&n>=0);
+ const upcoming=Date.parse(row.kickoff)>Date.now(); if(!c)return;
+ const value=n=>n===null||n===undefined?'—':esc(n);
+ const goalClass=(played,goals,index)=>{
+  if(index===0)return !Number.isInteger(played)||played<0?' class="hc-goals-negative"':'';
+  if(!Number.isInteger(played)||played<0||!Number.isInteger(goals)||goals<0)return ' class="hc-goals-negative"';
+  if(goals===played)return '';
+  if(played===0)return ' class="hc-goals-negative"';
+  const positive=index===1?goals>played:goals<played;
+  return positive?' class="hc-goals-positive"':' class="hc-goals-negative"';
+ };
+ const tableRow=(name,stats)=>'<tr><td>'+esc(name)+'</td>'+stats.map((n,i)=>'<td'+goalClass(stats[0],n,i)+'>'+value(n)+'</td>').join('')+'</tr>';
+ const block=(title,rows)=>'<tr class="hc-heading"><th colspan="4">'+esc(title)+'</th></tr>'+rows.map(r=>tableRow(r[0],r[1])).join('');
+ const venueNames=['İçerde · '+row.home,'Dışarda · '+row.away];
+ const mainTable='<div class="hc-panel"><table><thead><tr><th>Takım</th><th>Oyn.</th><th>Att.</th><th>Yed.</th></tr></thead><tbody>'+
+ block('GENEL · '+c.generalScope,[[row.home,c.general[0]],[row.away,c.general[1]]])+
+ block('İÇERDE / DIŞARDA · Mevcut kayıtlar',venueNames.map((n,i)=>[n,c.venue[i]]))+
+ block('İLK YARI GOLLERİ',venueNames.map((n,i)=>[n,c.half[i]]))+'</tbody></table></div>';
+ const rivalryBlock=(label,x,limit)=>{
+  const n=x?.count, threshold=limit===10?7:4;
+  const box=(name,hits,total,compact=false)=>{
+   const valid=Number.isInteger(total)&&total>0&&total<=limit&&Number.isInteger(hits)&&hits>=0&&hits<=total;
+   const bg=!valid||total!==limit?'#374151':hits>=threshold?'#12653e':'#98283a';
+   const size=compact?'padding:2px 1px;border-radius:4px;min-height:30px':'padding:5px 1px;border-radius:5px;min-height:46px';
+   return '<div style="display:flex;flex-direction:column;justify-content:space-around;min-width:0;box-sizing:border-box;overflow-wrap:anywhere;text-align:center;color:white;background:'+bg+';'+size+'">'+
+     '<span style="color:white;font:400 10.5px/12px Arial,sans-serif">'+esc(name)+'</span>'+
+     '<strong style="color:white;font:bold '+(compact?'12px/14px':'17px/20px')+' Arial,sans-serif">'+(valid?hits:'—')+'</strong></div>';
+  };
+  const stat=(name,hits,total=n)=>box(name,hits,total,true);
+  const grid=k=>'<div style="display:grid;grid-template-columns:repeat('+k+',minmax(0,1fr));gap:4px;margin:4px 0;text-align:center;font:600 12px/1.25 Arial">';
+  return '<div style="padding:3px;border-top:1px solid #365275"><div style="font:bold 12px/1.4 Arial;color:#c6dcff">'+esc(label)+' · Son '+limit+'</div>'+
+   (n?grid(3)+box(row.home,x.home,n)+box('Beraberlik',x.draw,n)+box(row.away,x.away,n)+'</div>'+
+    grid(4)+stat('İY 0,5 Üst',x.half05,x.half05Total)+stat('1,5 Üst',x.over15,x.over15Total)+stat('2,5 Üst',x.over,n)+stat('KG Var',x.kg,n)+'</div>':
+    '<div>Doğrulanmış maç bulunamadı.</div>')+'</div>';
+ };
+ const rivalry='<div class="hc-panel hc-rivalry" style="background:#0b203b">'+
+  rivalryBlock('Genel',c.h2h?.[0],10)+rivalryBlock(row.home+' sahasında',c.h2h?.[1],5)+
+  '<div style="font-size:11px;color:#cbd5e1;padding:2px">Yeşil ≥ 7/10 veya 4/5 · Gri = Eksik veri</div></div>';
+ const resultOf=market=>{
+   if(!isPair(row.score))return null;
+  const [h,a]=row.score;
+  if(market==='MS 1')return h>a;
+  if(market==='MS 0')return h===a;
+  if(market==='MS 2')return h<a;
+  if(market==='1,5 Üst')return h+a>=2;
+  if(market==='2,5 Üst')return h+a>=3;
+  if(market==='İY 0,5 Üst')return isPair(row.half)?row.half[0]+row.half[1]>=1:null;
+  return null;
+ };
+ const points=c.points.map(p=>{
+  const hit=!upcoming&&p.recorded?resultOf(p.market):null;
+  const state=upcoming?(Number.isFinite(p.score)?(p.score>=(/^(MS[012])$/.test(p.label)?50:80)?'pre-good':'pre-low'):'neutral'):p.recorded?(hit===null?'waiting':hit?'hit':'miss'):'neutral';
+  const symbol=state==='hit'?' ✓':state==='miss'?' ✕':state==='waiting'?' ·':'';
+  return '<div class="hc-point hc-'+state+'"><span>'+esc(p.label)+symbol+'</span><b>'+value(p.score)+'</b></div>';
+ }).join('');
+ const compact=document.createElement('div');
+ compact.className='hc-card';
+ let note=(c.incomplete?'Sezon verisi tam doğrulanamadı. ':'')+(c.limited?'Veri uyarıları var. ':'')+
+  'Gri: maç öncesi seçim doğrulanmadı; puan sonradan hesaplanmış olabilir. Puanlar olasılık değildir.';
+ if(upcoming)note="Mac oncesi model puanlari. Puanlar olasilik degildir."; compact.innerHTML='<div class="hc-caption">MODEL PUANLARI</div><div class="hc-points">'+points+'</div>'+
+ mainTable+rivalry+'<p class="hc-note">'+esc(note)+(isPair(row.half)?' · İY '+row.half.join('–'):'')+'</p>';
+ const original=document.createElement('details');
+ original.className='hc-original';
+ const summary=document.createElement('summary');summary.textContent='Tüm veri ayrıntıları ve uyarılar';
+ original.append(summary,...Array.from(output.childNodes));
+ output.replaceChildren(compact,original); if(upcoming||!isPair(row.score))return;
+ details.classList.add('hc-completed');
+ const ranked=(name,n)=>Number.isInteger(n)&&n>0?n+'. '+name:name;
+ const home=document.createElement('span'),away=document.createElement('span');
+ home.textContent=ranked(row.home,view.standings?.home);
+ away.textContent=ranked(row.away,view.standings?.away);
+ home.className='hc-home';away.className='hc-away';
+ rowScore.textContent=row.score.join('–');
+ teams.replaceChildren(home,rowScore,away);
+ line.replaceChildren(kickoff,teams,ready);
+}
+function render(selected) {
+ selectedLeague = selected;
+ for(const button of leagues.children) button.setAttribute('aria-pressed', String(button.dataset.league === selected));
+ fixtures.replaceChildren();
+ visibleCards.clear();
+ const visible = rows.filter(row => matchesBulletinTime(row) && (!selected || String(row.leagueId) === selected));
+ status.textContent = visible.length + ' maç';
+ for(const row of visible) {
+  const details = document.createElement('details');
+  details.className = 'card';
+  const label = document.createElement('summary');
+  const line = document.createElement('span');
+  line.className = 'match-row';
+  const kickoff = document.createElement('time');
+  kickoff.dateTime = row.kickoff;
+  kickoff.textContent = timeFormat.format(new Date(row.kickoff));
+  const teams = document.createElement('span');
+  teams.className = 'match-teams';
+  teams.textContent = row.home + ' – ' + row.away;
+  const rowScore = document.createElement('strong');
+  rowScore.className = 'match-score';
+  const ready = document.createElement('span');
+  ready.className = 'match-ready';
+  ready.textContent = '✓ Hazır';
+  ready.hidden = true;
+  line.append(kickoff, teams, ready, rowScore);
+  label.append(line);
+  rowScore.setAttribute('aria-live', 'polite');
+  function showScore(finalScore, half) {
+   if (!Array.isArray(finalScore) || finalScore.length !== 2 ||
+       !finalScore.every(Number.isInteger)) return;
+   row.score = finalScore;
+   rowScore.textContent = 'MS ' + finalScore.join('–');
+   if (Array.isArray(half) && half.length === 2 && half.every(Number.isInteger)) {
+    const halfScore = document.createElement('small');
+    halfScore.style.display = 'block';
+    halfScore.textContent = 'İY ' + half.join('–');
+    row.half = half;
+    rowScore.prepend(halfScore);
+   }
+  }
+  showScore(row.score, row.half);
+  async function refreshScore() {
+   if (Date.now() < Date.parse(row.kickoff)) return;
+   try {
+    const {score, half} = await get('/api/iddaa-score/' + encodeURIComponent(row.id) +
+     '?date=' + encodeURIComponent(date));
+    showScore(score, half);
+    if (date === day.value && readyViews.has(row.id)) show(readyViews.get(row.id));
+    if (date === day.value) drawHighScores();
+   } catch {
+    // The score lookup is independent of the analysis button.
+   }
+  }
+  details.addEventListener('toggle', () => {
+   if (details.open && !rowScore.textContent) refreshScore();
+  });
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'load-match';
+  button.textContent = 'Verileri yükle';
+  const output = document.createElement('div');
+  output.setAttribute('aria-live','polite');
+  const cache = results;
+  const date = day.value;
+  function show(view) {
+   const rankedName = (name, rank) => Number.isInteger(rank) && rank > 0 ? rank + '. ' + name : name;
+   teams.textContent = rankedName(row.home, view.standings?.home) + ' – ' +
+    rankedName(row.away, view.standings?.away);
+   output.innerHTML = view.html || '';
+   if (view.coverage?.length) {
+    const title = document.createElement('strong');
+    title.textContent = 'Maçın veri durumu';
+    const list = document.createElement('ul');
+    for (const {label, count, target} of view.coverage) {
+     const item = document.createElement('li');
+     const state = count === 0 ? 'Veri yok' : count < target ? 'Sınırlı veri' : 'Veri var';
+     item.textContent = label + ' · ' + state + ' (' + count + '/' + target + ')';
+     list.append(item);
+    }
+    output.prepend(title, list);
+   }
+   if (!(view.hasAnalysisData || view.hasMatchHistory) || view.missingData || view.insufficient?.length) {
+    const labels = {ms1:'MS1',ms0:'MS0',ms2:'MS2',half05:'İlk yarı 0,5 üst',full25:'90 dk 2,5 üst'};
+    const missing = (view.insufficient || []).map(key => labels[key]).filter(Boolean);
+    const message = document.createElement('p');
+    message.textContent = missing.length ? 'Yetersiz veri: ' + missing.join(', ') : 'Analiz verisi eksik.';
+    output.prepend(message);
+   }
+   compactCompletedCard(output,row,view,details,line,kickoff,teams,ready,rowScore);
+  }
+  function showBulletinCard() {
+   const title = document.createElement('strong');
+   title.textContent = row.league;
+   const fields = document.createElement('dl');
+   const scoreText = score => Array.isArray(score) && score.length === 2 &&
+    score.every(Number.isInteger) ? score.join('–') : '—';
+   for (const [label, value] of [
+    ['Puan durumu · sıra ve puan', '—'],
+    ['İlk yarı skoru', scoreText(row.half)],
+    ['Maç skoru', scoreText(row.score)],
+    ['İlk yarı gol analizi', '—'],
+    ['Son 5 maç', '—'],
+    ['İkili rekabet', '—'],
+    ['Sistem tahmini', '—']
+   ]) {
+    const term = document.createElement('dt');
+    term.textContent = label;
+    const description = document.createElement('dd');
+    description.textContent = value;
+    fields.append(term, description);
+   }
+   output.replaceChildren(title, fields);
+  }
+  function showReady(view) {
+   show(view);
+   ready.hidden = false;
+   button.hidden = true;
+  }
+  visibleCards.set(row.id, showReady);
+  button.disabled = bulkRunning;
+  if (readyViews.has(row.id)) showReady(readyViews.get(row.id));
+  else showBulletinCard();
+  button.addEventListener('click', async () => {
+   if (bulkRunning) return;
+   button.disabled = true;
+   button.textContent = 'Maç verileri yükleniyor…';
+   const pending = requestAnalysis(row, date, cache);
+   try {
+    const view = await pending;
+    if (!(view.hasAnalysisData || view.hasMatchHistory)) show(view);
+   } catch {
+    cache.delete(row.id);
+    showBulletinCard();
+   } finally {
+    button.disabled = bulkRunning;
+    button.textContent = 'Verileri yükle';
+   }
+  });
+  details.append(label, button, output);
+  fixtures.append(details);
+ }
+}
+async function load() {
+ const current = ++request;
+ results = new Map();
+ readyViews = new Map();
+ visibleCards.clear();
+ rows = [];
+ summaries = {};
+ openPredictionCategory = null;
+ highScores.replaceChildren();
+ highStatus.textContent = '';
+ loadPending.disabled = true;
+ leagues.replaceChildren();
+ fixtures.replaceChildren();
+ status.textContent = 'Bülten yükleniyor…';
+ try {
+  const data = await get('/api/iddaa?date=' + encodeURIComponent(day.value));
+  if(current !== request) return;
+  const under21 = /(?:^|[^a-z0-9])u[\s-]*21(?:$|[^a-z0-9])/i;
+  rows = data.matches.filter(row =>
+   !['33472', '33807'].includes(String(row.leagueId)) &&
+   ![row.league, row.home, row.away].some(name => under21.test(name || ''))
+  );
+  let savedMessage = '';
+  try {
+   const saved = await get('/api/iddaa-saved?date=' + encodeURIComponent(day.value));
+   if(current !== request) return;
+   for(const row of rows) {
+    const analysis = saved.analyses[String(row.id)];
+    if(!analysis) continue;
+    const view = analysis.sections ? analysisView(analysis, enabledPanels, null, row) : analysis.view || analysisView(analysis, enabledPanels);
+    if((view.hasAnalysisData || view.hasMatchHistory)) rememberAnalysis(row.id, view);
+   }
+  } catch(error) {
+   if(current !== request) return;
+   savedMessage = 'Kayıtlı analizler açılamadı';
+  }
+  drawHighScores(savedMessage);
+  const names = new Map(rows.map(row => [String(row.leagueId),turkishLeagueName(row.league)]));
+  const options = [['','Tümü'], ...Array.from(names).sort((a,b)=>a[1].localeCompare(b[1],'tr'))];
+  for(const [id,name] of options) {
+   const button = document.createElement('button');
+   button.type = 'button';
+   button.dataset.league = id;
+   button.textContent = name;
+   button.title = name;
+   button.setAttribute('aria-label', name);
+   button.addEventListener('click', () => render(id));
+   leagues.append(button);
+  }
+  render('');
+  if(!rows.length) status.textContent = 'Bu tarih için bültende maç bulunamadı.';
+ } catch(error) {
+  if(current === request) status.textContent = error.message;
+ }
+}
+document.getElementById('signOut').addEventListener('click', async () => {
+ try {
+  await get('/auth/logout', {method:'POST', headers:{'X-Futbol-Request':'1'}});
+  location.replace('/');
+ } catch(error) { document.getElementById('accountMessage').textContent = error.message; }
+});
+day.value = dateFormat.format(new Date());
+day.addEventListener('change', load);
+function updateBulletinTime() {
+ render(selectedLeague);
+ drawHighScores();
+}
+fromTime.addEventListener('change', updateBulletinTime);
+toTime.addEventListener('change', updateBulletinTime);
+document.getElementById('bulletinAllDay').addEventListener('click', () => {
+ fromTime.value = toTime.value = '';
+ updateBulletinTime();
+});
+load();
+</script></body></html>
