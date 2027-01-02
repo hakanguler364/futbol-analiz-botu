@@ -1,7 +1,7 @@
 {
-  "version": 3,
+  "version": 4,
   "files": {
-    "analysis-view.js": "994d3ef83d84e220e5903b25c6a449c2819473ff2be94f23f9dce88ff3a676ba",
-    "iddaa.html": "84bb3b923dd6c4c5ace574f200d766f279f34d73ecb3c62475e254e0f15c16c3"
+    "analysis-view.js": "1b52cdc45c5808932c7f2e3edb1b9329c21143c73a9aef52025dd3eb81ab8f5e",
+    "iddaa.html": "c81deb9aafd52a9600e87eefadf84923c342eb7e29f7e586e8c3a68b58f5a568"
   }
 }
