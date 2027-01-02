@@ -27,6 +27,44 @@ def copy(src,dst):
         if temp.exists(): temp.unlink()
 def active():
     run('systemctl','is-active','--quiet',unit)
+def prop(k):
+    return run('systemctl','show',unit,'-p',k,'--value').decode().strip()
+def endpoint():
+    pid=int(prop('MainPID'))
+    check(pid>1,'Servis bulunamadi')
+    env=Path('/proc',str(pid),'environ').read_bytes().split(b'\0')
+    return int(next((x[5:] for x in env if x.startswith(b'PORT=')),b'8080'))
+def probe(port):
+    import http.client,json
+    c=http.client.HTTPConnection('127.0.0.1',port,timeout=2)
+    try:
+        c.request('GET','/healthz')
+        r=c.getresponse()
+        check(r.status==200 and json.loads(r.read(2048)).get('ok') is True,'Saglik kontrolu')
+    finally: c.close()
+def restart(port):
+    run('systemctl','restart',unit,timeout=40)
+    for i in range(16):
+        time.sleep(1)
+        try:
+            active()
+            probe(port)
+            time.sleep(1)
+            probe(port)
+            return
+        except Exception: pass
+    raise RuntimeError('Servis yanit vermedi')
+def validate(p):
+    src=p.read_text()
+    check('function analysisView(' in src,'analysisView eksik')
+    if shutil.which('node'):
+        run('node','--check',p,timeout=10)
+    else:
+        pid=int(prop('MainPID'))
+        arg=Path('/proc',str(pid),'cmdline').read_bytes().split(b'\0')[0].decode()
+        py=Path(arg)
+        check(py.is_absolute() and py.name.startswith('python') and py.resolve().parent in (Path('/usr/bin'),Path('/usr/local/bin')),'Node veya Python gerekli')
+        run('runuser','-u','nobody','--',str(py),'-I','-c','import sys, quickjs; c=quickjs.Context(); c.set_memory_limit(32000000); c.set_time_limit(2); c.eval(sys.stdin.read()); assert c.eval("typeof analysisView")== "function"',input=src.encode(),cwd='/',timeout=8)
 def sync(install):
     if not R.exists(): run('git','init','-q','--bare',R)
     git('fetch','-q','--no-tags',remote,'refs/heads/vds-yayin')
@@ -56,20 +94,25 @@ def sync(install):
                 p=Path(d)/n
                 check(p.is_file() and not p.is_symlink() and 0<p.stat().st_size<4000000,'Gecersiz dosya')
                 p.read_text()
-                if n.endswith('.js') and shutil.which('node'): run('node','--check',p)
+                if n.endswith('.js'): validate(p)
                 check((A/n).read_bytes()==(backup/n).read_bytes(),'Yerel degisiklik')
+            if (S/'failed').exists() and (S/'failed').read_text()==new: return
+            port=endpoint()
+            probe(port)
             try:
                 for n in files: copy(Path(d)/n,A/n)
-                active()
+                restart(port)
             except BaseException:
+                (S/'failed').write_text(new)
                 for n in files: copy(backup/n,A/n)
+                restart(port)
                 raise
     tmp=S/'last.tmp'
     tmp.write_text(new)
     tmp.replace(state)
     print('OK',new,sorted(files))
 service="""[Unit]
-Description=Futbol arayuz yayini
+Description=Futbol tahmin ve arayuz yayini
 After=network-online.target
 [Service]
 Type=oneshot
@@ -80,7 +123,7 @@ ReadWritePaths=/var/lib/futbol-yayin /opt/futbol-analiz-botu
 ProtectHome=true
 PrivateTmp=true
 NoNewPrivileges=true
-TimeoutStartSec=180
+TimeoutStartSec=300
 """
 timer="""[Unit]
 Description=Futbol yayin kontrolu
@@ -101,7 +144,11 @@ def main():
         check(A.is_dir() and not A.is_symlink(),'Dizin yok')
     sync(install)
     if install:
-        shutil.copyfile(__file__,S/'update.py')
+        probe(endpoint())
+        validate(A/'analysis-view.js')
+        target=S/'update.py'
+        if target.exists(): copy(target,S/'onceki.py')
+        copy(Path(__file__),target)
         for ext,data in [('service',service),('timer',timer)]:
             p=U/('futbol-yayin.'+ext)
             p.write_text(data)
@@ -109,5 +156,5 @@ def main():
         run('systemctl','daemon-reload')
         run('systemctl','enable','--now','futbol-yayin.timer')
         run('systemctl','is-active','--quiet','futbol-yayin.timer')
-        print('YAYIN AKTIF')
+        print('TAHMIN YAYINI AKTIF')
 if __name__=='__main__': main()
