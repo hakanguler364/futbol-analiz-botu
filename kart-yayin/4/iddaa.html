@@ -1,0 +1,1135 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="kart-surumu" content="4"><title>İddaa Bülteni</title>
+<style>
+/* SHARED_DASHBOARD_STYLES */
+main { width:100%;max-width:none }
+.bulletin { display:grid;grid-template-columns:clamp(60px, 15vw, 96px) minmax(0,1fr);gap:8px;align-items:start }
+.bulletin > section { min-width:0 }
+.bulletin aside button { padding:6px 4px;text-align:center;font-size:12px }
+.bulletin aside { display:grid;gap:6px; position:sticky;top:8px;max-height:85vh;overflow:auto }
+.bulletin button { width:100%;text-align:left;margin:0;overflow-wrap:anywhere }
+.bulletin button[aria-pressed="true"], .bulletin .load-match { background:#087568;color:#fff }
+.bulletin summary { padding:6px 8px;cursor:pointer;font-size:13px;font-weight:500;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
+.match-row { display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:6px;align-items:center;white-space:normal }
+.match-ready { color:#86efac;font-size:12px;font-weight:700;white-space:nowrap }
+.match-teams { min-width:0;overflow-wrap:anywhere }
+.match-score { grid-column:4;text-align:right;white-space:nowrap; color:#86efac;font-weight:700;font-variant-numeric:tabular-nums }
+.bulletin details.card { margin:0 0 4px;padding:0;min-width:0 }
+.bulletin details[open] summary { white-space:normal;overflow-wrap:anywhere }
+.bulletin details > :not(summary) { margin:0 8px 6px;width:calc(100% - 16px) }
+.bulletin h2 { margin:0 0 8px;font-size:18px }
+.bulletin a, main > a { color:#5eead4 }
+.bulletin-time-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-width:360px;margin:8px 0}
+.bulletin-time-fields label{display:grid;gap:4px;min-width:0}
+.bulletin-time-fields input{width:100%;min-width:0;box-sizing:border-box}
+
+#highScores{display:grid;gap:8px;margin:12px 0;width:100%;min-width:0}
+.prediction-category{width:100%;box-sizing:border-box;border:1px solid #3c4c60;border-radius:9px;overflow:hidden;background:transparent;padding:0;margin:0}
+.prediction-category > summary{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:12px;cursor:pointer;padding:12px;list-style:none}
+.prediction-category > summary::-webkit-details-marker{display:none}
+.prediction-category > summary:focus-visible{outline:2px solid #86efac;outline-offset:-3px}
+.prediction-category[open] > summary{background:rgba(80,160,115,.12);border-bottom:1px solid #3c4c60}
+.prediction-category-label{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere;font-weight:700;font-size:16px;line-height:1.3}
+.prediction-category-label small{font-weight:400;font-size:12px;opacity:.8}
+.prediction-count{font-size:23px;font-weight:700;color:#86efac;font-variant-numeric:tabular-nums}
+.prediction-arrow{font-size:20px;line-height:1;transition:transform .15s}
+.prediction-category[open] .prediction-arrow{transform:rotate(90deg)}
+.prediction-list{list-style:none;padding:0 12px;margin:0}
+.prediction-list li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid rgba(128,145,165,.25);font-size:14px}
+.prediction-list li:last-child{border-bottom:0}
+.prediction-list .prediction-match{min-width:0;overflow-wrap:anywhere}
+.prediction-list .prediction-points{font-weight:700;color:#86efac;white-space:nowrap}
+.prediction-empty{padding:12px;margin:0;font-size:13px;opacity:.8}
+@media(max-width:400px){.prediction-category > summary{gap:8px;padding:10px}.prediction-category-label{font-size:14px}.prediction-list li{gap:6px;font-size:12px}}
+</style><style id="bulletin-time-controls-hidden">.bulletin-time-fields,#bulletinAllDay{display:none!important}</style><style id="compact-historical-card-styles">
+#fixtures .hc-completed{padding:4px;min-width:0}
+#fixtures .hc-completed>summary{padding:3px 0}
+#fixtures .hc-completed .match-row{display:flex!important;align-items:center;gap:5px;font-size:11px;min-width:0}
+#fixtures .hc-completed .match-row>time{font-size:11px;flex:0 0 auto}
+#fixtures .hc-completed .match-teams{display:grid!important;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:4px;flex:1;min-width:0;font-size:11px;line-height:1.25}
+#fixtures .hc-completed .hc-home,#fixtures .hc-completed .hc-away{overflow-wrap:anywhere;min-width:0}
+#fixtures .hc-completed .hc-away{text-align:right}
+#fixtures .hc-completed .match-score{color:#86efac;font-size:13px;white-space:nowrap;text-align:center}
+#fixtures .hc-completed .match-ready{display:none!important}
+.hc-card{background:#10263a;color:#e5edf5;border:1px solid #35536d;border-radius:6px;padding:5px;display:grid;gap:4px;min-width:0;font-size:11px;line-height:1.25}
+.hc-caption{font-size:10px;color:#93c5fd;font-weight:600}
+.hc-points{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
+.hc-point{display:flex;justify-content:space-between;align-items:center;padding:4px;gap:3px;border-radius:4px;color:white;font-size:11px;min-width:0}
+.hc-neutral{background:#374151}.hc-hit{background:#15803d}.hc-miss{background:#dc2626}.hc-waiting{background:#854d0e}
+.hc-panel{background:#203449;border-radius:4px;padding:3px;min-width:0}
+.hc-panel table{width:100%;border-collapse:collapse;table-layout:fixed;margin:0;font-size:11px;line-height:1.3}
+.hc-panel th,.hc-panel td{padding:2px 3px!important;vertical-align:middle;text-align:center;overflow-wrap:anywhere;border:none!important;color:inherit}
+.hc-panel th:first-child,.hc-panel td:first-child{width:52%;text-align:left}
+.hc-panel .hc-heading th{text-align:left;width:auto;color:#93c5fd;font-size:10px;padding-top:4px!important}
+.hc-rivalry tr:not(.hc-extra) td:nth-child(2){color:#86efac}.hc-rivalry tr:not(.hc-extra) td:nth-child(3){color:#fcd34d}.hc-rivalry tr:not(.hc-extra) td:nth-child(4){color:#fca5a5}
+.hc-extra td{color:#cbd5e1;font-size:10px;text-align:left}
+.hc-note{margin:0!important;font-size:10px;line-height:1.3;color:#cbd5e1}
+.hc-original{margin-top:4px}.hc-original>summary{font-size:11px;color:#cbd5e1;cursor:pointer;padding:3px}
+#fixtures .hc-completed .match-teams>.hc-home{grid-column:1!important;grid-row:1!important} #fixtures .hc-completed .match-teams>.match-score{grid-column:2!important;grid-row:1!important} #fixtures .hc-completed .match-teams>.hc-away{grid-column:3!important;grid-row:1!important}
+.hc-h2h-inline{display:grid;gap:4px}
+.hc-h2h-section+ .hc-h2h-section{border-top:1px solid #35536d;padding-top:3px}
+.hc-h2h-heading{color:#93c5fd;font-size:10px;font-weight:700}
+.hc-h2h-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:6px;margin:2px 0}
+.hc-h2h-team{display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0;flex-wrap:wrap}
+.hc-h2h-team b{font-size:11px;min-width:0;overflow-wrap:anywhere;line-height:1.2}
+.hc-h2h-team:last-child{flex-direction:row-reverse;text-align:right;justify-content:space-between;border-left:1px solid #35536d;padding-left:5px}
+.hc-h2h-counts{white-space:nowrap;font-size:10px;font-weight:700;letter-spacing:.1px}
+.hc-h2h-win{color:#86efac}.hc-h2h-draw{color:#fcd34d}.hc-h2h-loss{color:#fca5a5}
+.hc-h2h-extra{font-size:10px;text-align:center;color:#cbd5e1}
+
+.hc-h2h-pair.hc-h2h-single{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:4px}
+.hc-h2h-single .hc-h2h-name{min-width:0;overflow-wrap:anywhere;font-size:11px;line-height:1.2}
+.hc-h2h-single .hc-h2h-name:last-child{text-align:right}
+.hc-h2h-single .hc-h2h-counts{text-align:center}
+.hc-h2h-single .hc-h2h-counts{display:inline-flex;gap:7px;font-size:13px;font-weight:800;align-items:center} .hc-h2h-single .hc-h2h-name{font-size:12px;font-weight:700} .hc-h2h-heading{font-size:11px;font-weight:800} .hc-h2h-extra{font-size:11px;font-weight:600} .hc-card .hc-panel:not(.hc-rivalry) table{font-size:12px} .hc-card .hc-panel:not(.hc-rivalry) td{font-weight:700} .hc-card .hc-panel:not(.hc-rivalry) td.hc-goals-positive{color:#86efac} .hc-card .hc-panel:not(.hc-rivalry) td.hc-goals-negative{color:#fca5a5}</style><style>.hc-pre-good{background:#15803d}.hc-pre-low{background:#b91c1c}</style><style>.hc-h2h-boxes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin-top:4px}.hc-h2h-boxes .hc-point{padding:5px 6px;color:#fff;font-weight:700}.hc-h2h-boxes b{font-size:13px}</style></head>
+<body><main>
+<nav id="accountNav" hidden aria-label="Hesap">
+<a href="/sonuclar">Sonuçlar</a>
+<a href="/admin" hidden>Üyeleri Yönet</a>
+<button type="button" id="signOut">Çıkış yap</button>
+<span id="accountMessage" role="status"></span>
+</nav>
+<h1>İddaa Bülteni</h1>
+<label>Maç tarihi <input type="date" id="day"></label>
+<div class="bulletin-time-fields">
+ <label>Başlangıç saati <input type="time" id="bulletinFrom"></label>
+ <label>Bitiş saati <input type="time" id="bulletinTo"></label>
+</div>
+<button type="button" id="bulletinAllDay">Tüm Gün</button>
+<p id="status" role="status"></p>
+<section aria-labelledby="highTitle">
+ <h2 id="highTitle">Uygun Tahminler</h2>
+ <p id="highStatus" role="status"></p>
+ <button type="button" id="loadPending">Verileri yükle</button>
+ <div id="highScores"></div>
+</section>
+<div class="bulletin">
+<div><h2>Ligler</h2><aside id="leagues" aria-label="Lig seçimi"></aside></div>
+<section aria-label="Maçlar"><h2>Maçlar</h2><div id="fixtures"></div></section>
+</div>
+</main>
+<script>
+// Bulletin renderer bundled at release time to avoid stale server imports.
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({
+'&':'&amp;','<':'&lt;','>':'&gt;',
+'"':'&quot;',"'":'&#39;'
+}[c]));
+
+function matchResultScores(home,away,h2h){
+ const hg=home?.games||[],ag=away?.games||[];
+ const validGoals=x=>x&&Number.isFinite(x.count)&&x.count>=5&&Number.isFinite(x.scored)&&Number.isFinite(x.conceded);
+ if(!validGoals(home)||!validGoals(away)||hg.length<3||ag.length<3)return {ms1:null,ms0:null,ms2:null,note:'Yeterli doğrulanmış maç verisi yok'};
+ const ha=home.scored/home.count,hc=home.conceded/home.count,aa=away.scored/away.count,ac=away.conceded/away.count;
+ const clamp=x=>Math.max(0,Math.min(1,x));
+ const recent=x=>x.slice(0,5),wins=x=>x.filter(g=>g.scored>g.conceded).length/x.length,draws=x=>x.filter(g=>g.scored===g.conceded).length/x.length;
+ const hr=recent(hg),ar=recent(ag),hv=hg.filter(g=>g.venue==='home').slice(0,5),av=ag.filter(g=>g.venue==='away').slice(0,5);
+ const venueStats=games=>({count:games.length,scored:games.reduce((n,g)=>n+Number(g.scored),0),conceded:games.reduce((n,g)=>n+Number(g.conceded),0)});
+ const homeVenue=venueStats(hg.filter(g=>g.venue==='home'&&Number.isFinite(g.scored)&&Number.isFinite(g.conceded)));
+ const awayVenue=venueStats(ag.filter(g=>g.venue==='away'&&Number.isFinite(g.scored)&&Number.isFinite(g.conceded)));
+ const venueGoalsReady=homeVenue.count>=3&&awayVenue.count>=3;
+ const vhAttack=venueGoalsReady?homeVenue.scored/homeVenue.count:ha;
+ const vhConcede=venueGoalsReady?homeVenue.conceded/homeVenue.count:hc;
+ const vaAttack=venueGoalsReady?awayVenue.scored/awayVenue.count:aa;
+ const vaConcede=venueGoalsReady?awayVenue.conceded/awayVenue.count:ac;
+ const generalGoalEdge=clamp(.5+(ha-aa)*.23+(ac-hc)*.23);
+ const venueGoalEdge=clamp(.5+(vhAttack-vaAttack)*.23+(vaConcede-vhConcede)*.23);
+ const homeEdge=venueGoalsReady? .35*generalGoalEdge+.65*venueGoalEdge:generalGoalEdge;
+ const formEdge=clamp(.5+(wins(hr)-wins(ar))*.5);
+ const venueEdge=hv.length>=3&&av.length>=3?clamp(.5+(wins(hv)-wins(av))*.5):.5;
+ const venueH=h2h?.venue_last5?.count>=3?h2h.venue_last5:null;
+ const h2hData=h2h?.count>=5?h2h:null;
+ const h2hEdge=h2hData?clamp((h2hData.home_wins+.5*h2hData.draws)/h2hData.count):.5;
+ const venueH2hEdge=venueH?clamp((venueH.home_wins+.5*venueH.draws)/venueH.count):.5;
+ const recentH2h=h2h?.games?.slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))).slice(0,5)||[];
+ const recentH2hEdge=recentH2h.length>=3?clamp((recentH2h.filter(g=>g.winner==='home').length+.5*recentH2h.filter(g=>g.winner==='draw').length)/recentH2h.length):.5;
+ const edge=clamp(.5+(homeEdge-.5)*.35+(formEdge-.5)*.15+(venueEdge-.5)*.15+(h2hEdge-.5)*.15+(venueH2hEdge-.5)*.1+(recentH2hEdge-.5)*.1);
+ const attackClose=clamp(1-Math.abs(vhAttack-vaAttack)/1.2),defenseClose=clamp(1-Math.abs(vhConcede-vaConcede)/1.2);
+ const recentDraw=(draws(hr)+draws(ar))/2;
+ const h2hDraw=h2hData?h2hData.draws/h2hData.count:null;
+ const venueDraw=hv.length>=3&&av.length>=3?(draws(hv)+draws(av))/2:null;
+ const weighted=[[attackClose,25],[defenseClose,20],[recentDraw,25],[h2hDraw,20],[venueDraw,10]].filter(([v])=>v!==null);
+ const drawEvidence=weighted.reduce((t,[v,w])=>t+v*w,0)/weighted.reduce((t,[v,w])=>t+w,0);
+ // Independent model points, not probabilities; high draw evidence reduces winner confidence.
+ const draw=clamp(drawEvidence);
+ const winnerScale=1-.55*draw;
+ const breakdown={homeScored:ha,homeConceded:hc,awayScored:aa,awayConceded:ac,homeVenueCount:homeVenue.count,awayVenueCount:awayVenue.count,homeVenueScored:homeVenue.count?homeVenue.scored/homeVenue.count:null,homeVenueConceded:homeVenue.count?homeVenue.conceded/homeVenue.count:null,awayVenueScored:awayVenue.count?awayVenue.scored/awayVenue.count:null,awayVenueConceded:awayVenue.count?awayVenue.conceded/awayVenue.count:null,venueGoalsReady};
+ return {breakdown,ms1:Math.round(100*edge*winnerScale),ms0:Math.round(100*draw),ms2:Math.round(100*(1-edge)*winnerScale),note:(h2hData?'İkili rekabet: '+h2hData.home_wins+' ev galibiyeti · '+h2hData.draws+' beraberlik · '+h2hData.away_wins+' dep galibiyeti ('+h2hData.count+' maç). ':'İkili rekabet verisi sınırlı. ')+(venueGoalsReady?'İç/dış saha gol verisi ağırlığı %65. ':'İç/dış saha gol verisi yetersiz; genel ortalamalar kullanıldı. ')+'Model puanı · olasılık değildir'};
+}
+function matchResultCards(p){
+ const entries=[['MS 1','Ev sahibi',p.ms1],['MS 0','Beraberlik',p.ms0],['MS 2','Deplasman',p.ms2]];
+ const cards=entries.map(([label,name,score])=>{
+  if(!Number.isFinite(score))return '';
+  return '<div class="ms-score-item"><b>'+label+'</b><small>'+name+'</small><strong style="color:'+predictionColor(score)+'">'+score+'</strong><small>puan</small></div>';
+ }).join('');
+ return cards?'<div class="ms-score-grid">'+cards+'</div>':'';
+}
+function matchResultPanel(scores){
+ return '<div class="panel full"><h3>🏆 Maç Sonucu (90 Dakika)</h3>'+matchResultCards(scores)+'</div>';
+}
+
+function predictionColor(p){return p>=50?'#34e981':'#ff7889';}
+function analysisView(r, enabled, archive=null, fixture=null) {
+const a=r.sections?.home_last5,b=r.sections?.away_last5;
+const h=r.sections?.head_to_head_last10;
+const validHalf=g=>['scored','conceded'].every(k=>Number.isInteger(g[k])&&
+ Number.isInteger(g['first_half_'+k])&&g['first_half_'+k]>=0&&g['first_half_'+k]<=g[k]);
+const mismatch=[a,b].some((section,i)=>{
+ const total=r.season_goals?.[i?'away':'home'];
+ return total&&['count','scored','conceded'].some(k=>section?.[k]!==total[k]);
+});
+const venueCount=(section,venue,half)=>{const rows=(section?.venue_games||section?.games||[]).filter(x=>x.venue===venue);return rows.filter(x=>!half||validHalf(x)).length;};
+const counts={
+ home:venueCount(a,'home',false),
+ away:venueCount(b,'away',false),
+ homeHalf:venueCount(a,'home',true),
+ awayHalf:venueCount(b,'away',true)
+};
+const limitedMatchData=Math.min(...Object.values(counts))<8;
+const color=p=>p>=75?'#34e981':p>=50?'#ffcf56':'#ff7889';
+const scoreClass=p=>p>=75?'score-green':p>=50?'score-yellow':'score-red';
+const metric=(label,value)=>'<div class="metric"><span>'+label+'</span><b>'+value+'</b></div>';
+const bar=(label,p)=>{if(p===null)return '';const v=Math.max(0,Math.min(99,Math.round(p)));return '<div class="metric"><span>'+label+'</span><b class="'+scoreClass(v)+'">'+v+' puan</b></div><div class="bar-track"><div class="bar-fill" style="width:'+v+'%;background:'+color(v)+'"></div></div>';};
+const valid=s=>s&&s.data_scope!=='season'&&Number.isFinite(s.count)&&s.count>0;
+const pct=(s,venue,field)=>{const g=(s?.venue_games||s?.games||[]).filter(x=>x.venue===venue&&validHalf(x)&&Number.isFinite(x[field]));return g.length?Math.round(100*g.filter(x=>x[field]>0).length/g.length):null;};
+const goalCountValid=value=>Number.isInteger(value)&&value>=0;
+const verifiedVenueGames=(section,venue,scored,conceded)=>
+ (section?.venue_games||section?.games||[]).filter(game=>
+  game.venue===venue&&(scored==="scored"||validHalf(game))&&goalCountValid(game[scored])&&goalCountValid(game[conceded]));
+const homeHalf=verifiedVenueGames(a,'home','first_half_scored','first_half_conceded');
+const awayHalf=verifiedVenueGames(b,'away','first_half_scored','first_half_conceded');
+const averageHalf=games=>games.reduce((sum,game)=>sum+game.first_half_scored+game.first_half_conceded,0)/games.length;
+const homeReady=!mismatch&&homeHalf.length>=5&&homeHalf.length===counts.home;
+const awayReady=!mismatch&&awayHalf.length>=5&&awayHalf.length===counts.away;
+const lambda=homeReady&&awayReady?(averageHalf(homeHalf)+averageHalf(awayHalf))/2:null;
+const fullCounts=[verifiedVenueGames(a,'home','scored','conceded').length,
+ verifiedVenueGames(b,'away','scored','conceded').length];
+const fullDataReady=(section,count)=>valid(section)&&section.count>=5&&
+ goalCountValid(section.scored)&&goalCountValid(section.conceded)&&count>=5;
+
+const poissonOver=(l,k)=>l===null?null:100*(1-Math.exp(-l)*Array.from({length:k+1},(_,i)=>{let factorial=1;for(let j=2;j<=i;j++)factorial*=j;return Math.pow(l,i)/factorial;}).reduce((x,y)=>x+y,0));
+const fullLambda=!mismatch&&fullDataReady(a,fullCounts[0])&&fullDataReady(b,fullCounts[1])?((a.scored+a.conceded)/a.count+(b.scored+b.conceded)/b.count)/2:null;
+const avg=(s,field)=>valid(s)?(s[field]/s.count):null;
+const fmtAvg=v=>v===null?'':v.toFixed(2).replace('.',',');
+const goalValueColor=v=>v===null?'':v>1?'score-green':v<1?'score-red':'';
+const rankedTeam=(team,side)=>{
+ const rank=r.standings?.[side];
+ const label=Number.isInteger(rank)&&rank>0?rank+'. ':'';
+ return '<span data-league-rank="'+side+'">'+label+'</span>'+esc(team);
+};
+const goalTableHeader='<table class="compact-table"><tr><th>Takım</th><th>Oynanan maç</th><th>Attı</th><th>Yedi</th><th>Ort. Attı</th><th>Ort. Yedi</th></tr>';
+const halfTeams=[[r.home,'home','İç saha',homeHalf],[r.away,'away','Dış saha',awayHalf]];
+const halfRows=halfTeams.map(([team,side,venue,games])=>{
+  const rate=field=>{
+   if(!games.length)return '—';
+   const n=games.filter(g=>g[field]>0).length;
+   const p=Math.round(100*n/games.length);
+   return '<strong style="color:'+(p>=75?'#34e981':'#ff8796')+'">%'+p+'</strong> <small>('+n+' maç)</small>';
+  };
+  const scored=games.reduce((sum,game)=>sum+game.first_half_scored,0);
+  const conceded=games.reduce((sum,game)=>sum+game.first_half_conceded,0);
+  return '<tr><td><b class="team-name-'+side+'">'+rankedTeam(team,side)+' · '+venue+'</b></td>'+
+   '<td>'+counts[side]+'<br><small>İY skoru: '+games.length+'</small></td>'+(games.length?
+   '<td class="'+goalValueColor(scored/games.length)+'">'+scored+'</td>'+
+   '<td class="'+goalValueColor(conceded/games.length)+'">'+conceded+'</td><td>'+fmtAvg(scored/games.length)+'</td><td>'+fmtAvg(conceded/games.length)+'</td>'
+   :'<td colspan="4">—</td>')+'</tr><tr><td colspan="3">İY gol atma '+rate('first_half_scored')+'</td><td colspan="3">İY gol yeme '+rate('first_half_conceded')+'</td></tr>';
+ }).join('');
+const halfMatchDetails=halfTeams.filter(([, , ,games])=>games.length)
+ .map(([name,side,venue,games])=>'<h4 class="team-name-'+side+'">'+esc(name)+' · '+venue+'</h4>'+games.map(game=>{
+  const home=side==='home';
+  const opponent=game.opponent||'Rakip adı bilinmiyor';
+  const homeGoals=home?game.first_half_scored:game.first_half_conceded;
+  const awayGoals=home?game.first_half_conceded:game.first_half_scored;
+  return '<div class="half-detail-row"><span>'+esc(game.date||'')+'</span><span>'+
+   '<strong class="team-name-home">'+esc(home?name:opponent)+'</strong> <b>'+homeGoals+'–'+awayGoals+'</b> '+
+   '<strong class="team-name-away">'+esc(home?opponent:name)+'</strong></span></div>';
+ }).join('')).join('');
+const overIndicatorStatus=(average,threshold)=>average===null?'unavailable':average>threshold?'positive':'below';
+const overIndicatorCard=(label,average,threshold,detail='')=>{
+ const status=overIndicatorStatus(average,threshold);
+ return '<div class="system-prediction-item '+status+'"><b>'+label+'</b>'+
+  (detail?'<span>'+detail+'</span>':'')+'</div>';
+};
+const halfIndicator=lambda;
+const halfMini=(counts.home||counts.away)?'<div class="panel half-mini-panel"><h3>⏱ İlk Yarı Gol Analizi</h3>'+
+ goalTableHeader+
+ halfRows+'</table>'+(halfMatchDetails?'<details class="half-detail"><summary>Maçları gör</summary>'+halfMatchDetails+'</details>':'')+'</div>':'';
+const season=r.season_goals;
+const seasonOK=valid(season?.home)&&valid(season?.away);
+const incomplete=!seasonOK||[a,b].some((x,i)=>['count','scored','conceded'].some(k=>x?.[k]!==season[i?'away':'home'][k]));
+const seasonWarning=incomplete?'<div class="data-warning amber">'+(seasonOK?'Maç geçmişi sezon tablosuyla uyuşmuyor. Yeni puan hesaplanmadı.':'Sezon toplamı doğrulanamadı. Yalnızca mevcut maçlar gösteriliyor.')+'</div>':'';
+const goalsPanel='<div class="panel"><h3>⚽ Gol İstatistikleri '+(seasonOK?'(Lig sezonu)':'(Mevcut maçlar)')+'</h3>'+seasonWarning+goalTableHeader+[[r.home,seasonOK?season.home:a],[r.away,seasonOK?season.away:b]].map(([n,x])=>'<tr><td><b class="team-name-'+(n===r.home?'home':'away')+'">'+rankedTeam(n,n===r.home?'home':'away')+'</b></td><td>'+(x?.count??'')+'</td><td class="'+goalValueColor(avg(x,'scored'))+'">'+(valid(x)?x.scored:'—')+'</td><td class="'+goalValueColor(avg(x,'conceded'))+'">'+(valid(x)?x.conceded:'—')+'</td><td>'+fmtAvg(avg(x,'scored'))+'</td><td>'+fmtAvg(avg(x,'conceded'))+'</td></tr>').join('')+'</table></div>';
+const venueSummary=(s,venue)=>{const g=(s?.venue_games||s?.games||[]).filter(x=>x.venue===venue).slice(0,5);return g.length?g.filter(x=>x.scored>x.conceded).length+'G '+g.filter(x=>x.scored===x.conceded).length+'B '+g.filter(x=>x.scored<x.conceded).length+'M':'';};
+const venuePerformance=(s,venue)=>{const g=(s?.venue_games||s?.games||[]).filter(x=>x.venue===venue&&Number.isFinite(x.scored)&&Number.isFinite(x.conceded)).slice(0,5);if(g.length<5)return '';const wins=g.filter(x=>x.scored>x.conceded).length,losses=g.filter(x=>x.scored<x.conceded).length,draws=g.filter(x=>x.scored===x.conceded).length;if(draws>=3)return '<span class="muted">Performansı dengeli (beraberlik ağırlıklı)</span>';return wins>=3&&wins>losses?'<span class="score-green">Performansı yüksek</span>':losses>=3&&losses>wins?'<span class="score-red">Performansı düşük</span>':'<span class="muted">Performansı dengeli</span>';};
+const avgPanel='<div class="panel"><h3>🏠 Kendi Sahası / Deplasman (Son 5)</h3>'+metric('<span class="team-name-home">'+esc(r.home)+'</span> (Ev)',venueSummary(a,'home')+' · '+venuePerformance(a,'home'))+metric('<span class="team-name-away">'+esc(r.away)+'</span> (Dep)',venueSummary(b,'away')+' · '+venuePerformance(b,'away'))+'</div>';
+const orderedH2hGames=(h?.games||[]).filter(game=>
+ (!r.date||game.date<r.date.slice(0,10))&&
+ /^\d{4}-\d{2}-\d{2}$/.test(game.date)&&goalCountValid(game.home_goals)&&goalCountValid(game.away_goals)
+).sort((left,right)=>right.date.localeCompare(left.date));
+const recentH2hGames=orderedH2hGames.slice(0,10);
+const venueH2hGames=orderedH2hGames.filter(game=>game.at_home===true).slice(0,5);
+const countH2h=predicate=>recentH2hGames.filter(predicate).length;
+const latestH2h={
+ count:recentH2hGames.length,
+ home_wins:countH2h(game=>game.home_goals>game.away_goals),
+ away_wins:countH2h(game=>game.away_goals>game.home_goals),
+ draws:countH2h(game=>game.home_goals===game.away_goals),
+ over25:countH2h(game=>game.home_goals+game.away_goals>=3),
+ kg_var:countH2h(game=>game.home_goals>0&&game.away_goals>0)
+};
+const h2hHalfStats=(games,requiredGames,threshold)=>{
+ const verified=games.filter(game=>Array.isArray(game.half_goals)&&
+  game.half_goals.length===2&&game.half_goals.every(goalCountValid)&&
+  game.half_goals[0]<=game.home_goals&&game.half_goals[1]<=game.away_goals);
+ const over=verified.filter(game=>game.half_goals[0]+game.half_goals[1]>0).length;
+ const bonus=verified.length===requiredGames&&over>=threshold?0.25:0;
+ return {over,verified:verified.length,bonus};
+};
+const generalH2hHalf=h2hHalfStats(recentH2hGames,10,7);
+const venueH2hHalf=h2hHalfStats(venueH2hGames,5,4);
+const h2hHalfBonus=generalH2hHalf.bonus+venueH2hHalf.bonus;
+const formatBonus=bonus=>'+'+bonus.toFixed(2).replace('.',',');
+const halfBonusLabel='İkili rekabet katkısı';
+const fullOverBonus=latestH2h.count===10&&latestH2h.over25>=7?0.5:0;
+const fullOverIndicator=fullLambda===null?null:fullLambda+fullOverBonus;
+const halfOverIndicator=halfIndicator===null?null:halfIndicator+h2hHalfBonus;
+const venueH={
+ count:venueH2hGames.length,
+ home_wins:venueH2hGames.filter(g=>g.home_goals>g.away_goals).length,
+ away_wins:venueH2hGames.filter(g=>g.home_goals<g.away_goals).length,
+ draws:venueH2hGames.filter(g=>g.home_goals===g.away_goals).length,
+ over25:venueH2hGames.filter(g=>g.home_goals+g.away_goals>=3).length,
+ kg_var:venueH2hGames.filter(g=>g.home_goals>0&&g.away_goals>0).length
+};
+// Colour only complete samples. The result columns refer to today's fixture.
+const historyPanel=(record,games,half,limit,title)=>{
+ const n=record.count;
+ const threshold=limit===10?7:4;
+ const box=(name,hits,total=n,compact=false)=>{
+   const valid=Number.isInteger(total)&&total>0&&total<=limit&&Number.isInteger(hits)&&hits>=0&&hits<=total;
+   const bg=!valid||total!==limit?'#374151':hits>=threshold?'#12653e':'#98283a';
+   const size=compact?'padding:2px 1px;border-radius:4px;min-height:30px':'padding:5px 1px;border-radius:5px;min-height:46px';
+   return '<div style="display:flex;flex-direction:column;justify-content:space-around;min-width:0;box-sizing:border-box;overflow-wrap:anywhere;text-align:center;color:white;background:'+bg+';'+size+'">'+
+     '<span style="color:white;font:400 10.5px/12px Arial,sans-serif">'+esc(name)+'</span>'+
+     '<strong style="color:white;font:bold '+(compact?'12px/14px':'17px/20px')+' Arial,sans-serif">'+(valid?hits:'—')+'</strong></div>';
+  };
+  const stat=(name,hits,total=n)=>box(name,hits,total,true);
+  const grid='<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:5px 0">';
+ const over15=games.filter(g=>g.home_goals+g.away_goals>=2).length;
+ return '<div class="panel"><h3>'+title+'</h3>'+
+  (n?grid+box(r.home||'Ev sahibi',record.home_wins)+box('Beraberlik',record.draws)+box(r.away||'Deplasman',record.away_wins)+'</div>'+
+  '<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px">'+
+  stat('İY 0,5 Üst',half.over,half.verified)+stat('1,5 Üst',over15)+stat('2,5 Üst',record.over25)+stat('KG Var',record.kg_var)+'</div>'+
+  '<small>Yeşil ≥ '+threshold+
+  (half.verified<limit?' · Gri = Eksik veri':'')+' · İY katkısı '+formatBonus(half.bonus)+'</small>'+
+  (limit===10&&n>=5&&record.draws*2>=n?'<div class="recommend">Beraberlik oranı %'+Math.round(record.draws*100/n)+'</div>':'')
+  :'<small>Doğrulanmış maç bulunamadı.</small>')+'</div>';
+};
+const h2hPanel=historyPanel(latestH2h,recentH2hGames,generalH2hHalf,10,'Kendi aralarında · Son 10');
+const venueHPanel=historyPanel(venueH,venueH2hGames,venueH2hHalf,5,esc(r.home||'Ev sahibi')+' sahasında · Son 5');
+const homeAttack=avg(a,'scored'),awayConcede=avg(b,'conceded'),awayAttack=avg(b,'scored'),homeConcede=avg(a,'conceded');
+const comparePanel='<div class="panel"><h3>📊 Karşılaştırmalı Analiz (90 Dakika)</h3>'+[['🏠 Ev sahibi gol atma (Ort.)',homeAttack],['🏠 Ev sahibi gol yeme (Ort.)',homeConcede],['✈️ Deplasman gol atma (Ort.)',awayAttack],['✈️ Deplasman gol yeme (Ort.)',awayConcede]].map(([n,v])=>'<div class="metric"><span>'+n+'</span><b class="'+goalValueColor(v)+'">'+fmtAvg(v)+'</b></div><div class="bar-track"><div class="bar-fill" style="width:'+(v===null?0:Math.min(100,v/2*100))+'%;background:'+(v===null?'#68798e':v<0.85?'#ff7c99':v>=1.25?'#43e982':'#ffe05a')+'"></div></div>').join('')+'<small>Genel maç ortalaması; ilk yarı ortalaması değildir.</small></div>';
+const homeHalfAttack=pct(a,'home','first_half_scored'),awayHalfDefense=pct(b,'away','first_half_conceded');
+const awayHalfAttack=pct(b,'away','first_half_scored'),homeHalfDefense=pct(a,'home','first_half_conceded');
+const homeDefenseRisk=homeHalfAttack!==null&&awayHalfDefense!==null&&homeHalfAttack>75&&awayHalfDefense<40;
+const awayDefenseRisk=awayHalfAttack!==null&&homeHalfDefense!==null&&awayHalfAttack>75&&homeHalfDefense<40;
+const defenseRiskCount=Number(homeDefenseRisk)+Number(awayDefenseRisk);
+const halfScore=poissonOver(lambda,0),adjustedHalfScore=halfScore===null?null:Math.max(0,halfScore-15*defenseRiskCount),generalScore=poissonOver(fullLambda,1);
+const scores={over15:generalScore,homeHalf:homeReady?Math.round(100*homeHalf.filter(game=>game.first_half_scored>0).length/homeHalf.length):null,awayHalf:awayReady?Math.round(100*awayHalf.filter(game=>game.first_half_scored>0).length/awayHalf.length):null,half05:adjustedHalfScore,half15:poissonOver(lambda,1)};
+const championsRule=r.champions_league_data_rule===true;
+let championsHalfRisk=false,championsHomeHalfRisk=false;
+let championsFullCounts=null,halfCounts=[homeHalf.length,awayHalf.length];
+if(championsRule){
+ const kickoffDay=r.date.slice(0,10);
+ const year=Number(kickoffDay.slice(0,4));
+ const seasonStart=(year-(Number(kickoffDay.slice(5,7))<7))+'-07-01';
+ const venueResults=(section,venue)=>(section?.venue_games||section?.games||[])
+  .filter(row=>row.champions_league===true&&row.venue===venue&&row.date>=seasonStart&&row.date<kickoffDay)
+  .sort((left,right)=>right.date.localeCompare(left.date));
+ const latestWithScores=(rows,scored,conceded)=>rows.filter(row=>
+  [row[scored],row[conceded]].every(goals=>Number.isInteger(goals)&&goals>=0)).slice(0,5);
+ const homeRows=venueResults(a,'home'),awayRows=venueResults(b,'away');
+ const fullHome=latestWithScores(homeRows,'scored','conceded');
+ const fullAway=latestWithScores(awayRows,'scored','conceded');
+ const halfHome=fullHome.filter(validHalf);
+ const halfAway=fullAway.filter(validHalf);
+ championsFullCounts=[fullHome.length,fullAway.length];
+ halfCounts=[halfHome.length,halfAway.length];
+ const averageTotal=(rows,scored,conceded)=>rows.reduce((sum,row)=>sum+row[scored]+row[conceded],0)/rows.length;
+ const rate=(rows,field)=>100*rows.filter(row=>row[field]>0).length/rows.length;
+ scores.over15=fullHome.length===5&&fullAway.length===5
+  ?poissonOver((averageTotal(fullHome,'scored','conceded')+averageTotal(fullAway,'scored','conceded'))/2,1):null;
+ scores.homeHalf=null;
+ scores.half05=null;
+ if(halfHome.length===5&&halfAway.length===5){
+  const homeAttackRate=rate(halfHome,'first_half_scored');
+  const awayConcedeRate=rate(halfAway,'first_half_conceded');
+  const homeRisk=homeAttackRate>75&&awayConcedeRate<40;
+  const awayRisk=rate(halfAway,'first_half_scored')>75&&rate(halfHome,'first_half_conceded')<40;
+  const halfMean=(averageTotal(halfHome,'first_half_scored','first_half_conceded')+
+   averageTotal(halfAway,'first_half_scored','first_half_conceded'))/2;
+  scores.homeHalf=(homeAttackRate+awayConcedeRate)/2;
+  scores.half05=Math.max(0,poissonOver(halfMean,0)-15*(Number(homeRisk)+Number(awayRisk)));
+  championsHalfRisk=homeRisk||awayRisk;
+  championsHomeHalfRisk=homeRisk;
+ }
+}
+if(mismatch){
+ for(const key of Object.keys(scores))scores[key]=null;
+}
+const msResult=matchResultScores(mismatch?null:a,b,{...latestH2h,venue_last5:venueH});
+const verifiedAwayResults=verifiedVenueGames(b,'away','scored','conceded')
+ .filter(game=>!r.date||!game.date||game.date.slice(0,10)<r.date.slice(0,10))
+ .sort((left,right)=>String(right.date||'').localeCompare(String(left.date||''))).slice(0,5);
+const awayScoreless=verifiedAwayResults.filter(game=>game.scored===0).length;
+const scorelessAdjustment=verifiedAwayResults.length===5&&awayScoreless>=3&&Number.isFinite(msResult.ms1);
+if(scorelessAdjustment){
+ msResult.ms1=Math.min(100,msResult.ms1+3);
+ msResult.ms0=Math.max(0,msResult.ms0-3);
+}
+scores.ms1=msResult.ms1;scores.ms0=msResult.ms0;scores.ms2=msResult.ms2;
+const riskFlag=(homeAttack!==null&&homeAttack<1)||(awayConcede!==null&&awayConcede<1)||lambda===null||defenseRiskCount>0;
+const recommended=[['1,5 Üst',championsRule?null:generalScore],['2,5 Alt',fullLambda===null?null:100-poissonOver(fullLambda,2)],['İY 0,5 Üst',championsRule?null:adjustedHalfScore],['İY 1,5 Üst',poissonOver(lambda,1)]].filter(x=>x[1]!==null).sort((x,y)=>y[1]-x[1]);
+const safest=recommended.find(x=>!riskFlag||x[0]!=='İY 0,5 Üst')||recommended[0];
+const msOptions=[['MS 1',msResult.ms1],['MS 0',msResult.ms0],['MS 2',msResult.ms2]].filter(x=>Number.isFinite(x[1])).sort((a,b)=>b[1]-a[1]);
+const msLeader=msOptions[0],msRisk=msOptions[1];
+const msClose=msLeader&&msRisk&&(msLeader[1]-msRisk[1]<5);
+const msSummary=msLeader?'<div class="inner"><h4>🏆 Maç Sonucu Önerisi</h4><div class="metric"><span>En yüksek MS puanı</span><b style="color:'+(msLeader[1]>50?'#34e981':'#ff7889')+'">'+(msClose?'⚠️ ':'')+msLeader[0]+' ('+msLeader[1]+' puan)</b></div></div>':'';
+const homeAttackAvg=avg(a,'scored'),homeDefenseAvg=avg(a,'conceded');
+const awayAttackAvg=avg(b,'scored'),awayDefenseAvg=avg(b,'conceded');
+const goalDataReady=[homeAttackAvg,homeDefenseAvg,awayAttackAvg,awayDefenseAvg].every(Number.isFinite)&&a.count>=5&&b.count>=5;
+const homeGoalEdge=goalDataReady?(homeAttackAvg+awayDefenseAvg-awayAttackAvg-homeDefenseAvg)/2:null;
+const goalConflict=goalDataReady&&msLeader&&((msLeader[0]==='MS 1'&&homeGoalEdge<=-0.35)||(msLeader[0]==='MS 2'&&homeGoalEdge>=0.35)||(msLeader[0]==='MS 0'&&Math.abs(homeGoalEdge)>=0.75));
+const goalConflictWarning=goalConflict?'<div class="inner" style="border:2px solid #ef4444;background:rgba(220,38,38,.12);padding:12px;border-radius:8px;margin-top:12px"><h4 style="color:#ff6b6b">⚠️ SİSTEM ÖNERİSİNDE GOL VERİSİ TUTARSIZLIĞI</h4><p>Önerilen '+msLeader[0]+' sonucu, takımların gol atma ve gol yeme ortalamalarıyla çelişiyor. Bu nedenle maç sonucu önerisi riskli olabilir; yalnızca MS puanına dayanarak karar vermeyin.</p><p><small>Ev sahibi: maç başına '+homeAttackAvg.toFixed(2)+' gol atıyor, '+homeDefenseAvg.toFixed(2)+' gol yiyor. Deplasman: maç başına '+awayAttackAvg.toFixed(2)+' gol atıyor, '+awayDefenseAvg.toFixed(2)+' gol yiyor.</small></p><small>Gol verilerinin işaret ettiği taraf: '+(homeGoalEdge>0?'Ev sahibi': 'Deplasman')+'. Bu karşılaştırma kesin maç sonucu değildir.</small></div>':'';
+
+const over25Score=poissonOver(fullLambda,2);
+const limitedMsData=(venueH.count??0)<3;
+const requiredScores=[msResult.ms1,msResult.ms0,msResult.ms2,over25Score,scores.half05];
+if(championsRule)requiredScores.push(scores.over15,scores.homeHalf);
+const insufficientSystemData=requiredScores.some(score=>!Number.isFinite(score));
+const showMissingDataRibbon=mismatch||counts.home!==homeHalf.length||counts.away!==awayHalf.length||insufficientSystemData||limitedMatchData||limitedMsData;
+const msReady=fullCounts.every(count=>count>=5)&&!limitedMsData;
+const marketReady={
+ over15:Number.isFinite(scores.over15),
+ homeHalf:Number.isFinite(scores.homeHalf),
+ awayHalf:Number.isFinite(scores.awayHalf),
+ half05:Number.isFinite(scores.half05),
+ half15:Number.isFinite(scores.half15),
+ ms1:msReady&&Number.isFinite(scores.ms1),
+ ms0:msReady&&Number.isFinite(scores.ms0),
+ ms2:msReady&&Number.isFinite(scores.ms2)
+};
+const marketRisk={
+ half05:championsRule?championsHalfRisk:riskFlag,
+ homeHalf:championsRule?championsHomeHalfRisk:homeDefenseRisk,
+ awayHalf:awayDefenseRisk,
+ ms1:msLeader?.[0]==='MS 1'&&Boolean(msClose||goalConflict),
+ ms0:msLeader?.[0]==='MS 0'&&Boolean(msClose||goalConflict),
+ ms2:msLeader?.[0]==='MS 2'&&Boolean(msClose||goalConflict)
+};
+const optionRow=(market,label,score,extraRisk=false,archiveOption=true)=>{
+ const points=Number.isFinite(score)?Math.round(score):null;
+ if(points===null)return '';
+ const green=points>=80&&!extraRisk;
+ if(!mismatch&&archiveOption&&archive&&market&&green)archive[market]=points;
+ const background=green?'#75e8a6':'#000';
+ const foreground=green?'#101826':'#fff';
+ const status=points+' puan'+(extraRisk?' · Riskli':'');
+ return '<div style="margin:3px 0;padding:3px 7px;border-radius:5px;background:'+background+';color:'+foreground+'"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><span>'+label+'</span><b style="text-align:right">'+status+'</b></div></div>';
+};
+if(msLeader&&!limitedMsData)optionRow(msLeader[0],msLeader[0],msLeader[1],Boolean(msClose||goalConflict));
+const recommendedStatus=safest?optionRow(safest[0],'⚽ '+safest[0],safest[1],Boolean(riskFlag&&safest[0]==='İY 0,5 Üst')):'';
+const extraFullStatus=!championsRule&&safest?.[0]!=='1,5 Üst'
+ ?optionRow(null,'⚽ 90 dk 1,5 Üst',scores.over15,false,false):'';
+const over25Status=optionRow('2,5 Üst','⚽ 90 dk 2,5 Üst',over25Score);
+const championsOption=(market,label,key,risk=false)=>optionRow(market,label,scores[key],risk);
+const half05Status=r.prematch?.scores && 'half05' in r.prematch.scores ?optionRow(null,'İlk yarı 0,5 Üst · maç öncesi',r.prematch.scores.half05,!r.prematch.ready.half05,false):championsRule
+ ?championsOption('İY 0,5 Üst','⏱️ İlk Yarı 0,5 Üst','half05',championsHalfRisk)
+ :optionRow('İY 0,5 Üst','⏱️ İlk Yarı 0,5 Üst',adjustedHalfScore,Boolean(riskFlag));
+const championsStatus=championsRule
+ ?championsOption('1,5 Üst','⚽ 90 dk 1,5 Üst','over15')+
+  championsOption(null,'Ev ilk yarı gol atar','homeHalf',championsHomeHalfRisk)
+ :'';
+const systemTeams=esc(r.home)+' - '+esc(r.away);
+const systemMsCards=[['MS 1',msResult.ms1],['MS 0',msResult.ms0],['MS 2',msResult.ms2]]
+ .filter(([,score])=>msReady&&Number.isFinite(score)).map(([label,score])=>{
+ const risky=msLeader?.[0]===label&&Boolean(msClose||goalConflict);
+ const green=score>=50&&!risky;
+ const background=green?'#75e8a6':'#000';
+ const foreground=green?'#101826':'#fff';
+ return '<div style="padding:4px;text-align:center;border-radius:5px;background:'+background+';color:'+foreground+'"><div>'+label+'</div><strong>'+score+'</strong>'+(risky?'<small style="display:block;color:inherit">Riskli</small>':'')+'</div>';
+}).join('');
+const missingDataRibbon=showMissingDataRibbon?'<div class="missing-data-ribbon" aria-hidden="true">EKSİK VERİ</div>':'';
+const systemPanel=!(recommendedStatus||extraFullStatus||over25Status||half05Status||championsStatus||systemMsCards)?'':'<div class="panel full system-panel'+(showMissingDataRibbon?' has-missing-data':'')+'" style="border-width:1px;padding:7px"><h3 style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>🎯 Sistem Önerisi</span>' +'</h3><div class="inner"><h4>⚽ '+systemTeams+'</h4>'+recommendedStatus+extraFullStatus+over25Status+half05Status+championsStatus+'<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-top:5px">'+systemMsCards+'</div></div><small>Yeşil: ilgili tahminin verisi yeterli, MS model puanı 50, diğer tahminlerde 80 veya üzeri ve risk kontrolü uygun. Eksik Veri uyarısı maçın diğer analizlerini de kapsar. Model puanı başarı garantisi değildir.</small>'+goalConflictWarning+missingDataRibbon+'</div>';
+
+const coverage = [
+ ['İç saha maçları', fullCounts[0], 8, ['goals', 'averages', 'halftime']],
+ ['Deplasman maçları', fullCounts[1], 8, ['goals', 'averages', 'halftime']],
+ ['İç saha ilk yarı skorları', homeHalf.length, Math.max(5, fullCounts[0]), ['halftime']],
+ ['Deplasman ilk yarı skorları', awayHalf.length, Math.max(5, fullCounts[1]), ['halftime']],
+ ['Genel ikili rekabet', latestH2h.count, 10, ['h2h']],
+ ['Ev sahibinin sahasındaki ikili rekabet', venueH.count ?? 0, 5, ['venue']]
+].filter(([, , , panels]) => enabled === null || enabled.includes('systemPrediction') ||
+ panels.some(panel => enabled.includes(panel)))
+ .map(([label, count, target]) => ({label, count, target}));
+const predictionWarnings=[];
+if(mismatch)predictionWarnings.push('Maç sayısı veya gol toplamı sezon tablosuyla uyuşmuyor.');
+for(const [name,section,venue,full,half] of [[r.home,a,'İç saha',fullCounts[0],homeHalf.length],[r.away,b,'Dış saha',fullCounts[1],awayHalf.length]]){
+ const total=section?.games?.length||0;
+ if(total<5)predictionWarnings.push(esc(name)+': geçmiş maç '+total+' maç');
+ if(full<5)predictionWarnings.push(esc(name)+': '+venue+' 90 dk skorları '+full+' maç');
+ if(half<5||half<full)predictionWarnings.push(esc(name)+': '+venue+' ilk yarı skorları '+half+' maç');
+ if(full<8)predictionWarnings.push(esc(name)+': '+venue+' örneklem sınırlı ('+full+'/8)');
+}
+if(latestH2h.count<10)predictionWarnings.push('Genel H2H: '+latestH2h.count+' maç');
+if((venueH.count||0)<5)predictionWarnings.push('Ev sahası H2H: '+(venueH.count||0)+' maç');
+if(msClose)predictionWarnings.push('MS puanları birbirine yakın.');
+if(goalConflict)predictionWarnings.push('MS puanı ile gol ortalamaları çelişiyor.');
+const predictionTile=(label,score,ready,risky=false,scoreOnly=false)=>{
+ const known=Number.isFinite(score),green=known&&ready&&!risky&&score>=(label.startsWith("MS ")?50:80);
+ return '<div style="min-width:0;padding:9px 4px;text-align:center;border-radius:7px;background:'+(green?'#75e8a6':'#252b36')+';color:'+(green?'#102026':'#fff')+'"><b style="font-size:13px">'+label+'</b><strong style="display:block;font-size:22px">'+(known&&(!scoreOnly||ready)?Math.round(score):'—')+'</strong>'+(scoreOnly?'':'<small style="color:inherit">'+(!ready?'Veri eksik':risky?'Riskli':'Model puanı')+'</small>')+'</div>';
+};
+const systemPredictionPanel='<section class="panel system-prediction-panel"><h3>Sistem tahmini</h3><div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:8px">'+
+ [['MS 1','ms1'],['MS 0','ms0'],['MS 2','ms2']].map(([label,key])=>predictionTile(label,scores[key],marketReady[key],marketRisk[key])).join('')+
+ '</div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px">'+
+ predictionTile('İlk yarı 0,5 ÜST',scores.half05,marketReady.half05,marketRisk.half05,true)+
+ predictionTile('90 dk 2,5 ÜST',over25Score,Number.isFinite(over25Score),false,true)+
+ '</div><div style="margin-top:10px;font-size:14px;line-height:1.5"><b>Veri uyarıları</b>'+
+ (predictionWarnings.length?predictionWarnings.map(w=>'<div style="color:#ff9292">⚠ '+w+'</div>').join(''):'<div style="color:#86efac">Belirtilen veri kontrollerinde eksik bulunmadı.</div>')+
+ '<small>Model puanı başarı garantisi değildir.</small></div></section>';
+const panels={system:seasonWarning+systemPanel,systemPrediction:seasonWarning+systemPredictionPanel,goals:seasonOK||valid(a)||valid(b)?goalsPanel:'',averages:counts.home||counts.away?avgPanel:'',h2h:h2hPanel,venue:venueH?.count?venueHPanel:"",halftime:halfMini+(halfOverIndicator===null?metric(halfBonusLabel,formatBonus(h2hHalfBonus)): ''),comparison:comparePanel,result:matchResultPanel(msResult)};
+const saved=r.prematch;
+if(saved?.scores&&saved?.ready){
+ for(const key of Object.keys(scores)){
+  if(!Object.prototype.hasOwnProperty.call(saved.scores,key))continue;
+  scores[key]=saved.scores[key];
+  marketReady[key]=!!saved.ready[key];
+  marketRisk[key]=false;
+ }
+}
+const hasAnalysisData=[scores.ms1, scores.over15, scores.half05, scores.half15].some(Number.isFinite);
+const all=enabled===null;
+const archiveNumber = n => Number.isInteger(n)&&n>=0 ? n : null;
+const archiveTeamTotals = section => valid(section)&&[section.count,section.scored,section.conceded].every(goalCountValid)
+ ? [section.count,section.scored,section.conceded] : [null,null,null];
+const archiveGameTotals = (games,scored,conceded) => games.length
+ ? [games.length,games.reduce((n,g)=>n+g[scored],0),games.reduce((n,g)=>n+g[conceded],0)] : [null,null,null];
+const archiveH2hTotals = (x,games,half) => {
+ if(!x||!Number.isInteger(x.count)||x.count<=0)return null;
+ const values=[x.home_wins,x.draws,x.away_wins];
+ if(!values.every(goalCountValid)||values.reduce((a,b)=>a+b,0)!==x.count)return null;
+ const bounded=n=>Number.isInteger(n)&&n>=0&&n<=x.count?n:null;
+ return {count:x.count,home:values[0],draw:values[1],away:values[2],over:bounded(x.over25),kg:bounded(x.kg_var),over15:games.filter(g=>g.home_goals+g.away_goals>=2).length,over15Total:games.length,half05:half.over,half05Total:half.verified};
+};
+const genuineSnapshot=Boolean(saved&&!saved.restored&&Number.isFinite(saved.captured_at)&&saved.captured_at*1000<Date.parse(r.date));
+const verifiedPick=market=>genuineSnapshot&&r.data_complete===true&&Number.isFinite(saved?.picks?.[market]);
+const compactAllowed=all||["system","goals","averages","h2h","venue","halftime","result"].every(k=>enabled.includes(k)); const compactHistory=compactAllowed?{
+ general:[archiveTeamTotals(seasonOK?season.home:a),archiveTeamTotals(seasonOK?season.away:b)],
+ generalScope:seasonOK?'Lig sezonu':'Mevcut kayıtlar',
+ venue:[archiveGameTotals(verifiedVenueGames(a,'home','scored','conceded'),'scored','conceded'),archiveGameTotals(verifiedVenueGames(b,'away','scored','conceded'),'scored','conceded')],
+ half:[archiveGameTotals(homeHalf,'first_half_scored','first_half_conceded'),archiveGameTotals(awayHalf,'first_half_scored','first_half_conceded')],
+ h2h:[archiveH2hTotals(latestH2h,recentH2hGames,generalH2hHalf),archiveH2hTotals(venueH,venueH2hGames,venueH2hHalf)],
+ points:[['MS1','MS 1','ms1'],['MS0','MS 0','ms0'],['MS2','MS 2','ms2'],['İY 0,5','İY 0,5 Üst','half05'],['MS 1,5','1,5 Üst','over15'],['MS 2,5','2,5 Üst','full25']].map(([label,market,key])=>{
+  const recorded=verifiedPick(market);
+  const n=recorded?saved.picks[market]:key==='full25'?over25Score:scores[key];
+  return {label,market,score:Number.isFinite(n)?Math.round(n):null,recorded};
+ }),
+ incomplete:incomplete,limited:showMissingDataRibbon||predictionWarnings.length>0
+}:null;
+if(!all){
+ for(const key of Object.keys(scores)){
+  const msKey=key.startsWith('ms');
+  const visible=msKey?enabled.includes('result')||enabled.includes('system'):
+    ['homeHalf','awayHalf'].includes(key)?enabled.includes('halftime')||
+     (championsRule&&key==='homeHalf'&&enabled.includes('system')):enabled.includes('system');
+  if(!visible)delete scores[key];
+ }
+}
+return {
+ capturedAt:saved?.captured_at||null, restored:!!saved?.restored,
+ html:Object.entries(panels).filter(([key])=>all||enabled.includes(key)).map(([,html])=>html).join(''),
+ scores,
+ marketReady:Object.fromEntries(Object.keys(scores).map(key=>[key,marketReady[key]&&!marketRisk[key]])),
+ insufficient:Object.keys(scores).filter(key=>scores[key]===null),
+ ...(all||enabled.includes('systemPrediction')?{systemPrediction:{
+  half05:{value:halfOverIndicator,status:overIndicatorStatus(halfOverIndicator,1.5),h2hBonus:h2hHalfBonus},
+  full25:{value:fullOverIndicator,status:overIndicatorStatus(fullOverIndicator,3.5),h2hBonus:fullOverBonus}
+ }}:{}),
+ coverage,
+ standings:r.standings,
+ missingData:showMissingDataRibbon,
+ hasAnalysisData,
+ hasMatchHistory:[a,b,h].some(section=>section?.count>0),
+ ...(all?{counts}:{}),...(compactAllowed?{compactHistory}:{})
+};
+}
+
+const enabledPanels = /* ENABLED_PANELS */ null;
+const day = document.getElementById('day');
+const fromTime = document.getElementById('bulletinFrom');
+const toTime = document.getElementById('bulletinTo');
+let selectedLeague = '';
+const status = document.getElementById('status');
+const leagues = document.getElementById('leagues');
+const fixtures = document.getElementById('fixtures');
+const timeFormat = new Intl.DateTimeFormat('tr-TR',{timeZone:'Europe/Istanbul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const dateFormat = new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Istanbul',year:'numeric',month:'2-digit',day:'2-digit'});
+function turkishLeagueName(name) {
+ const names = {
+  'Swiss Super League': 'İsviçre Süper Ligi',
+  'Turkish Super Lig': 'Türkiye Süper Lig',
+  'French Ligue 1': 'Fransa Ligue 1',
+  'Italian Serie A': 'İtalya Serie A',
+  'Italian Serie B': 'İtalya Serie B',
+  'English Premier League': 'İngiltere Premier Lig',
+  'English League Championship': 'İngiltere Championship',
+  'German Bundesliga': 'Almanya Bundesliga',
+  'German 2. Bundesliga': 'Almanya 2. Bundesliga',
+  'Spanish LALIGA': 'İspanya La Liga',
+  'Spanish LALIGA 2': 'İspanya 2. Lig',
+  'Dutch Eredivisie': 'Hollanda Eredivisie',
+  'Dutch Keuken Kampioen Divisie': 'Hollanda 2. Lig',
+  'Belgian Pro League': 'Belçika Pro Lig',
+  'Austrian Bundesliga': 'Avusturya Bundesliga',
+  'Danish Superliga': 'Danimarka Süper Ligi',
+  'Swedish Allsvenskan': 'İsveç Allsvenskan',
+  'Norwegian Eliteserien': 'Norveç Eliteserien',
+  'Greek Super League': 'Yunanistan Süper Ligi',
+  'Portuguese Primeira Liga': 'Portekiz 1. Lig',
+  'Russian Premier League': 'Rusya Premier Lig',
+  'Scottish Premiership': 'İskoçya Premiership',
+  'Coupe de France': 'Fransa Kupası'
+ };
+ return Object.hasOwn(names, name) ? names[name] : name;
+}
+let request = 0;
+let rows = [];
+let results = new Map();
+let readyViews = new Map();
+const visibleCards = new Map();
+let analysisQueue = Promise.resolve();
+const highStatus = document.getElementById('highStatus');
+const highScores = document.getElementById('highScores');
+const loadPending = document.getElementById('loadPending');
+const predictionCategories = [
+ {market:'half05', label:'İlk Yarı 0.5 ÜST Tahminleri', threshold:80, inclusive:true},
+ {market:'over15', label:'Maç Sonucu 1.5 ÜST Tahminleri', threshold:80, inclusive:true},
+ {market:'ms1', label:'Maç Sonucu 1 Tahminleri', threshold:50, inclusive:true},
+ {market:'ms0', label:'Maç Sonucu 0 Tahminleri', threshold:50, inclusive:true},
+ {market:'ms2', label:'Maç Sonucu 2 Tahminleri', threshold:50, inclusive:true}
+];
+let openPredictionCategory = null;
+let summaries = {};
+let bulkRunning = false;
+
+// The analysis providers do not cover these bulletin competitions.
+const unsupportedAnalysisLeagues = new Set(['33472', '33807', '78382', '33492']);
+const supportsBatchAnalysis = row => !unsupportedAnalysisLeagues.has(String(row.leagueId));
+
+function rememberAnalysis(id, view) {
+ readyViews.set(id, view);
+ summaries[id] = predictionCategories.flatMap(({market,threshold,inclusive}) => {
+  const raw = view.scores?.[market];
+  if (!view.marketReady?.[market] || !Number.isFinite(raw)) return [];
+  const score = Math.round(raw);
+  return (inclusive ? score >= threshold : score > threshold) ? [{market,score}] : [];
+ });
+}
+
+function matchesBulletinTime(row) {
+ const from = fromTime.value, to = toTime.value;
+ if (!from && !to) return true;
+ const kickoff = new Date(row.kickoff);
+ if (!Number.isFinite(kickoff.getTime())) return false;
+ const time = timeFormat.format(kickoff);
+ if (from && to && from > to) return time >= from || time <= to;
+ return (!from || time >= from) && (!to || time <= to);
+}
+
+function pendingAnalyses() {
+ return rows.filter(row => matchesBulletinTime(row) &&
+  supportsBatchAnalysis(row) && !readyViews.has(row.id));
+}
+
+function drawHighScores(message = '') {
+ const ready = rows.filter(row => matchesBulletinTime(row) && Object.hasOwn(summaries, row.id));
+ const pending = pendingAnalyses().length;
+ const skipped = rows.filter(row => !supportsBatchAnalysis(row) && !Object.hasOwn(summaries, row.id)).length;
+ const picks = ready.flatMap(row => summaries[row.id].map(({market,score}) => ({row,market,score})));
+ highStatus.textContent = readyViews.size + ' analiz yüklendi · ' + pending + ' bekliyor · ' +
+  picks.length + ' uygun tahmin' + (skipped ? ' · ' + skipped + ' otomatik analiz dışında' : '') + (message ? ' · ' + message : '');
+ loadPending.disabled = bulkRunning || !pending;
+ const fragment = document.createDocumentFragment();
+ for (const {market,label,threshold,inclusive} of predictionCategories) {
+  const items = picks.filter(pick => pick.market === market)
+   .sort((a,b) => Date.parse(a.row.kickoff) - Date.parse(b.row.kickoff));
+  const details = document.createElement('details');
+  details.className = 'prediction-category';
+  details.dataset.market = market;
+  details.open = openPredictionCategory === market;
+  const summary = document.createElement('summary');
+  const heading = document.createElement('span');
+  heading.className = 'prediction-category-label';
+  heading.textContent = label;
+  const note = document.createElement('small');
+  note.textContent = threshold + (inclusive ? ' puan ve üzeri' : ' puan üzeri');
+  heading.append(note);
+  const count = document.createElement('strong');
+  count.className = 'prediction-count';
+  count.textContent = items.length;
+  count.setAttribute('aria-label',items.length + ' maç');
+  const arrow = document.createElement('span');
+  arrow.className = 'prediction-arrow';
+  arrow.textContent = '›';
+  arrow.setAttribute('aria-hidden','true');
+  summary.append(heading,count,arrow);
+  details.append(summary);
+  summary.addEventListener('click', event => {
+   event.preventDefault();
+   openPredictionCategory = details.open ? null : market;
+   for (const category of highScores.querySelectorAll('.prediction-category')) {
+    category.open = category.dataset.market === openPredictionCategory;
+   }
+  });
+  if (items.length) {
+   const list = document.createElement('ul');
+   list.className = 'prediction-list';
+   for (const {row,score} of items) {
+    const item = document.createElement('li');
+    const kickoff = document.createElement('time');
+    kickoff.dateTime = row.kickoff;
+    kickoff.textContent = timeFormat.format(new Date(row.kickoff));
+    const match = document.createElement('span');
+    match.className = 'prediction-match';
+    match.textContent = row.home + ' – ' + row.away;
+    const points = document.createElement('strong');
+    points.className = 'prediction-points';
+    points.textContent = score + ' puan';
+    item.append(kickoff,match,points);
+    list.append(item);
+   }
+   details.append(list);
+  } else {
+   const empty = document.createElement('p');
+   empty.className = 'prediction-empty';
+   empty.textContent = 'Bu kategoride uygun tahmin yok.';
+   details.append(empty);
+  }
+  fragment.append(details);
+ }
+ highScores.replaceChildren(fragment);
+}
+
+function requestAnalysis(row, date, cache) {
+ if (cache.has(row.id)) return cache.get(row.id);
+ const pending = analysisQueue.then(() => {
+  if (cache !== results) throw new Error('Bülten tarihi değişti.');
+  return get('/api/analyze/iddaa/' + encodeURIComponent(row.id) + '?date=' + encodeURIComponent(date));
+ })
+  .then(data => {
+   const view = data.sections ? analysisView(data, enabledPanels) : data.view || analysisView(data, enabledPanels);
+   if (date === day.value && cache === results && (view.hasAnalysisData || view.hasMatchHistory)) {
+    rememberAnalysis(row.id, view);
+    visibleCards.get(row.id)?.(view);
+    drawHighScores();
+   }
+   if (!(view.hasAnalysisData || view.hasMatchHistory)) cache.delete(row.id);
+   return view;
+  }).catch(error => {
+   cache.delete(row.id);
+   throw error;
+  });
+ cache.set(row.id, pending);
+ analysisQueue = pending.catch(() => {});
+ return pending;
+}
+
+loadPending.addEventListener('click', async () => {
+ if (bulkRunning) return;
+ bulkRunning = true;
+ fixtures.querySelectorAll(".load-match").forEach(button => { button.disabled = true; });
+ const date = day.value;
+ const cache = results;
+ const pending = pendingAnalyses();
+ const batchSize = 5;
+ let failures = 0;
+ let stopped = false;
+ try {
+  for (let offset = 0; offset < pending.length && cache === results && !stopped; offset += batchSize) {
+   const batch = pending.slice(offset, offset + batchSize);
+   for (const row of batch) {
+    if (cache !== results) break;
+    if (!matchesBulletinTime(row)) continue;
+    drawHighScores('Yükleniyor · ' + timeFormat.format(new Date(row.kickoff)) + ' · ' + row.home + ' – ' + row.away);
+    try {
+     await requestAnalysis(row, date, cache);
+    } catch (error) {
+     failures += 1;
+     if (!error.httpStatus || error.httpStatus === 429 || error.httpStatus >= 500) {
+      stopped = true;
+      break;
+     }
+    }
+   }
+   if (!stopped && cache === results && offset + batchSize < pending.length) {
+    await new Promise(resolve => setTimeout(resolve, 1000));
+   }
+  }
+ } finally {
+  bulkRunning = false;
+  fixtures.querySelectorAll(".load-match").forEach(button => { button.disabled = false; });
+  const message = stopped ? 'Bağlantı veya sunucu hatası · Yükleme duraklatıldı' :
+   failures ? failures + ' istek tamamlanamadı' : '';
+  drawHighScores(cache === results ? message : '');
+ }
+});
+async function get(url, options) {
+ const response = await fetch(url, options);
+ if(response.status === 401) { location.reload(); throw new Error("Oturum sona erdi."); }
+ const data = await response.json();
+ if (!response.ok) {
+  const error = new Error(data.error || 'İstek tamamlanamadı.');
+  error.matchUnverified = data.match_unverified === true;
+  error.httpStatus = response.status;
+  throw error;
+ }
+ return data;
+}
+
+function plainHistoryCount(text){
+ return text.replace(/(^|[^\d./])(\d{1,2})\s*[/⁄∕／]\s*(10|[1-9])(?![\d/])(?:\s*[—–-]\s*%\d{1,3})?/g,
+  (all,p,n,d)=>+n<=+d?p+n:all);
+}
+function cleanHistoryBoxes(output){
+ const walker=document.createTreeWalker(output,NodeFilter.SHOW_TEXT);
+ const nodes=[];
+ while(walker.nextNode())nodes.push(walker.currentNode);
+ for(const node of nodes){
+  if(node.parentElement.closest('script,style,time,a,h3,.team-name-home,.team-name-away'))continue;
+  node.data=plainHistoryCount(node.data);
+ }
+ for(const el of output.querySelectorAll('b,strong,.metric span,.hc-rivalry div')){
+  if(el.childElementCount && /^\s*\d+\s*[/⁄∕／]\s*\d+\s*$/.test(el.textContent)){
+   const next=plainHistoryCount(el.textContent);
+   if(next!==el.textContent)el.textContent=next;
+  }
+ }
+}
+function displayPoints(c,view){
+ const fields=[['MS1','MS 1','ms1'],['MS0','MS 0','ms0'],['MS2','MS 2','ms2'],['İY 0,5','İY 0,5 Üst','half05'],['MS 1,5','1,5 Üst','over15'],['MS 2,5','2,5 Üst','full25']];
+ return fields.map(([label,market,key])=>{
+  const old=Array.isArray(c.points)?c.points.find(p=>p&&(p.market===market||p.label===label)):null;
+  if(Number.isFinite(old?.score))return {label,market,score:old.score,recorded:!!old.recorded};
+  const raw=view.scores?.[key];
+  return {label,market,score:Number.isFinite(raw)?Math.round(raw):null,recorded:false};
+ });
+}
+function compactCompletedCard(output,row,view,details,line,kickoff,teams,ready,rowScore){
+ const c=view.compactHistory;
+ const isPair=x=>Array.isArray(x)&&x.length===2&&x.every(n=>Number.isInteger(n)&&n>=0);
+ const upcoming=Date.parse(row.kickoff)>Date.now(); if(!c)return;
+ const value=n=>n===null||n===undefined?'—':esc(n);
+ const goalClass=(played,goals,index)=>{
+  if(index===0)return !Number.isInteger(played)||played<0?' class="hc-goals-negative"':'';
+  if(!Number.isInteger(played)||played<0||!Number.isInteger(goals)||goals<0)return ' class="hc-goals-negative"';
+  if(goals===played)return '';
+  if(played===0)return ' class="hc-goals-negative"';
+  const positive=index===1?goals>played:goals<played;
+  return positive?' class="hc-goals-positive"':' class="hc-goals-negative"';
+ };
+ const tableRow=(name,stats)=>'<tr><td>'+esc(name)+'</td>'+stats.map((n,i)=>'<td'+goalClass(stats[0],n,i)+'>'+value(n)+'</td>').join('')+'</tr>';
+ const block=(title,rows)=>'<tr class="hc-heading"><th colspan="4">'+esc(title)+'</th></tr>'+rows.map(r=>tableRow(r[0],r[1])).join('');
+ const venueNames=['İçerde · '+row.home,'Dışarda · '+row.away];
+ const mainTable='<div class="hc-panel"><table><thead><tr><th>Takım</th><th>Oyn.</th><th>Att.</th><th>Yed.</th></tr></thead><tbody>'+
+ block('GENEL · '+c.generalScope,[[row.home,c.general[0]],[row.away,c.general[1]]])+
+ block('İÇERDE / DIŞARDA · Mevcut kayıtlar',venueNames.map((n,i)=>[n,c.venue[i]]))+
+ block('İLK YARI GOLLERİ',venueNames.map((n,i)=>[n,c.half[i]]))+'</tbody></table></div>';
+ const rivalryBlock=(label,x,limit)=>{
+  const n=x?.count, threshold=limit===10?7:4;
+  const box=(name,hits,total,compact=false)=>{
+   const valid=Number.isInteger(total)&&total>0&&total<=limit&&Number.isInteger(hits)&&hits>=0&&hits<=total;
+   const bg=!valid||total!==limit?'#374151':hits>=threshold?'#12653e':'#98283a';
+   const size=compact?'padding:2px 1px;border-radius:4px;min-height:30px':'padding:5px 1px;border-radius:5px;min-height:46px';
+   return '<div style="display:flex;flex-direction:column;justify-content:space-around;min-width:0;box-sizing:border-box;overflow-wrap:anywhere;text-align:center;color:white;background:'+bg+';'+size+'">'+
+     '<span style="color:white;font:400 10.5px/12px Arial,sans-serif">'+esc(name)+'</span>'+
+     '<strong style="color:white;font:bold '+(compact?'12px/14px':'17px/20px')+' Arial,sans-serif">'+(valid?hits:'—')+'</strong></div>';
+  };
+  const stat=(name,hits,total=n)=>box(name,hits,total,true);
+  const grid=k=>'<div style="display:grid;grid-template-columns:repeat('+k+',minmax(0,1fr));gap:4px;margin:4px 0;text-align:center;font:600 12px/1.25 Arial">';
+  return '<div style="padding:3px;border-top:1px solid #365275"><div style="font:bold 12px/1.4 Arial;color:#c6dcff">'+esc(label)+' · Son '+limit+'</div>'+
+   (n?grid(3)+box(row.home,x.home,n)+box('Beraberlik',x.draw,n)+box(row.away,x.away,n)+'</div>'+
+    grid(4)+stat('İY 0,5 Üst',x.half05,x.half05Total)+stat('1,5 Üst',x.over15,x.over15Total)+stat('2,5 Üst',x.over,n)+stat('KG Var',x.kg,n)+'</div>':
+    '<div>Doğrulanmış maç bulunamadı.</div>')+'</div>';
+ };
+ const rivalry='<div class="hc-panel hc-rivalry" style="background:#0b203b">'+
+  rivalryBlock('Genel',c.h2h?.[0],10)+rivalryBlock(row.home+' sahasında',c.h2h?.[1],5)+
+  '<div style="font-size:11px;color:#cbd5e1;padding:2px">Yeşil ≥ son 10 maçta 7, son 5 maçta 4 · Gri = Eksik veri</div></div>';
+ const resultOf=market=>{
+   if(!isPair(row.score))return null;
+  const [h,a]=row.score;
+  if(market==='MS 1')return h>a;
+  if(market==='MS 0')return h===a;
+  if(market==='MS 2')return h<a;
+  if(market==='1,5 Üst')return h+a>=2;
+  if(market==='2,5 Üst')return h+a>=3;
+  if(market==='İY 0,5 Üst')return isPair(row.half)?row.half[0]+row.half[1]>=1:null;
+  return null;
+ };
+ const points=displayPoints(c,view).map(p=>{
+  const hit=!upcoming&&p.recorded?resultOf(p.market):null;
+  const state=upcoming?(Number.isFinite(p.score)?(p.score>=(/^(MS[012])$/.test(p.label)?50:80)?'pre-good':'pre-low'):'neutral'):p.recorded?(hit===null?'waiting':hit?'hit':'miss'):'neutral';
+  const symbol=state==='hit'?' ✓':state==='miss'?' ✕':state==='waiting'?' ·':'';
+  return '<div class="hc-point hc-'+state+'"><span>'+esc(p.label)+symbol+'</span><b>'+value(p.score)+'</b></div>';
+ }).join('');
+ const compact=document.createElement('div');
+ compact.className='hc-card';
+ let note=(c.incomplete?'Sezon verisi tam doğrulanamadı. ':'')+(c.limited?'Veri uyarıları var. ':'')+
+  'Gri: maç öncesi seçim doğrulanmadı; puan sonradan hesaplanmış olabilir. Puanlar olasılık değildir.';
+ if(upcoming)note="Mac oncesi model puanlari. Puanlar olasilik degildir."; compact.innerHTML='<div class="hc-caption">MODEL PUANLARI</div><div class="hc-points">'+points+'</div>'+
+ mainTable+rivalry+'<p class="hc-note">'+esc(note)+(isPair(row.half)?' · İY '+row.half.join('–'):'')+'</p>';
+ const original=document.createElement('details');
+ original.className='hc-original';
+ const summary=document.createElement('summary');summary.textContent='Tüm veri ayrıntıları ve uyarılar';
+ original.append(summary,...Array.from(output.childNodes));
+ output.replaceChildren(compact,original); if(upcoming||!isPair(row.score))return;
+ details.classList.add('hc-completed');
+ const ranked=(name,n)=>Number.isInteger(n)&&n>0?n+'. '+name:name;
+ const home=document.createElement('span'),away=document.createElement('span');
+ home.textContent=ranked(row.home,view.standings?.home);
+ away.textContent=ranked(row.away,view.standings?.away);
+ home.className='hc-home';away.className='hc-away';
+ rowScore.textContent=row.score.join('–');
+ teams.replaceChildren(home,rowScore,away);
+ line.replaceChildren(kickoff,teams,ready);
+}
+function render(selected) {
+ selectedLeague = selected;
+ for(const button of leagues.children) button.setAttribute('aria-pressed', String(button.dataset.league === selected));
+ fixtures.replaceChildren();
+ visibleCards.clear();
+ const visible = rows.filter(row => matchesBulletinTime(row) && (!selected || String(row.leagueId) === selected));
+ status.textContent = visible.length + ' maç';
+ for(const row of visible) {
+  const details = document.createElement('details');
+  details.className = 'card';
+  const label = document.createElement('summary');
+  const line = document.createElement('span');
+  line.className = 'match-row';
+  const kickoff = document.createElement('time');
+  kickoff.dateTime = row.kickoff;
+  kickoff.textContent = timeFormat.format(new Date(row.kickoff));
+  const teams = document.createElement('span');
+  teams.className = 'match-teams';
+  teams.textContent = row.home + ' – ' + row.away;
+  const rowScore = document.createElement('strong');
+  rowScore.className = 'match-score';
+  const ready = document.createElement('span');
+  ready.className = 'match-ready';
+  ready.textContent = '✓ Hazır';
+  ready.hidden = true;
+  line.append(kickoff, teams, ready, rowScore);
+  label.append(line);
+  rowScore.setAttribute('aria-live', 'polite');
+  function showScore(finalScore, half) {
+   if (!Array.isArray(finalScore) || finalScore.length !== 2 ||
+       !finalScore.every(Number.isInteger)) return;
+   row.score = finalScore;
+   rowScore.textContent = 'MS ' + finalScore.join('–');
+   if (Array.isArray(half) && half.length === 2 && half.every(Number.isInteger)) {
+    const halfScore = document.createElement('small');
+    halfScore.style.display = 'block';
+    halfScore.textContent = 'İY ' + half.join('–');
+    row.half = half;
+    rowScore.prepend(halfScore);
+   }
+  }
+  showScore(row.score, row.half);
+  async function refreshScore() {
+   if (Date.now() < Date.parse(row.kickoff)) return;
+   try {
+    const {score, half} = await get('/api/iddaa-score/' + encodeURIComponent(row.id) +
+     '?date=' + encodeURIComponent(date));
+    showScore(score, half);
+    if (date === day.value && readyViews.has(row.id)) show(readyViews.get(row.id));
+    if (date === day.value) drawHighScores();
+   } catch {
+    // The score lookup is independent of the analysis button.
+   }
+  }
+  details.addEventListener('toggle', () => {
+   if (details.open && !rowScore.textContent) refreshScore();
+  });
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'load-match';
+  button.textContent = 'Verileri yükle';
+  const output = document.createElement('div');
+  output.setAttribute('aria-live','polite');
+  const cache = results;
+  const date = day.value;
+  function show(view) {
+   const rankedName = (name, rank) => Number.isInteger(rank) && rank > 0 ? rank + '. ' + name : name;
+   teams.textContent = rankedName(row.home, view.standings?.home) + ' – ' +
+    rankedName(row.away, view.standings?.away);
+   output.innerHTML = view.html || '';
+
+   if (view.coverage?.length) {
+    const title = document.createElement('strong');
+    title.textContent = 'Maçın veri durumu';
+    const list = document.createElement('ul');
+    for (const {label, count, target} of view.coverage) {
+     const item = document.createElement('li');
+     const state = count === 0 ? 'Veri yok' : count < target ? 'Sınırlı veri' : 'Veri var';
+     item.textContent = label + ' · ' + state + ' (' + count + ' maç, hedef ' + target + ')';
+     list.append(item);
+    }
+    output.prepend(title, list);
+   }
+   if (!(view.hasAnalysisData || view.hasMatchHistory) || view.missingData || view.insufficient?.length) {
+    const labels = {ms1:'MS1',ms0:'MS0',ms2:'MS2',half05:'İlk yarı 0,5 üst',full25:'90 dk 2,5 üst'};
+    const missing = (view.insufficient || []).map(key => labels[key]).filter(Boolean);
+    const message = document.createElement('p');
+    message.textContent = missing.length ? 'Yetersiz veri: ' + missing.join(', ') : 'Analiz verisi eksik.';
+    output.prepend(message);
+   }
+   compactCompletedCard(output,row,view,details,line,kickoff,teams,ready,rowScore);
+   cleanHistoryBoxes(output);
+  }
+  function showBulletinCard() {
+   const title = document.createElement('strong');
+   title.textContent = row.league;
+   const fields = document.createElement('dl');
+   const scoreText = score => Array.isArray(score) && score.length === 2 &&
+    score.every(Number.isInteger) ? score.join('–') : '—';
+   for (const [label, value] of [
+    ['Puan durumu · sıra ve puan', '—'],
+    ['İlk yarı skoru', scoreText(row.half)],
+    ['Maç skoru', scoreText(row.score)],
+    ['İlk yarı gol analizi', '—'],
+    ['Son 5 maç', '—'],
+    ['İkili rekabet', '—'],
+    ['Sistem tahmini', '—']
+   ]) {
+    const term = document.createElement('dt');
+    term.textContent = label;
+    const description = document.createElement('dd');
+    description.textContent = value;
+    fields.append(term, description);
+   }
+   output.replaceChildren(title, fields);
+  }
+  function showReady(view) {
+   try { show(view); } catch (error) {
+    output.textContent='Kart ayrıntıları eksik.';
+    const scores=displayPoints(view.compactHistory||{},view).filter(p=>Number.isFinite(p.score));
+    if(scores.length)output.textContent+=' '+scores.map(p=>p.label+' '+p.score).join(' · ');
+    ready.hidden=true;
+    button.hidden=false;
+    return;
+   }
+   ready.hidden = false;
+   button.hidden = true;
+  }
+  visibleCards.set(row.id, showReady);
+  button.disabled = bulkRunning;
+  if (readyViews.has(row.id)) showReady(readyViews.get(row.id));
+  else showBulletinCard();
+  button.addEventListener('click', async () => {
+   if (bulkRunning) return;
+   button.disabled = true;
+   button.textContent = 'Maç verileri yükleniyor…';
+   const pending = requestAnalysis(row, date, cache);
+   try {
+    const view = await pending;
+    if (!(view.hasAnalysisData || view.hasMatchHistory)) show(view);
+   } catch {
+    cache.delete(row.id);
+    showBulletinCard();
+   } finally {
+    button.disabled = bulkRunning;
+    button.textContent = 'Verileri yükle';
+   }
+  });
+  details.append(label, button, output);
+  fixtures.append(details);
+ }
+}
+async function load() {
+ const current = ++request;
+ results = new Map();
+ readyViews = new Map();
+ visibleCards.clear();
+ rows = [];
+ summaries = {};
+ openPredictionCategory = null;
+ highScores.replaceChildren();
+ highStatus.textContent = '';
+ loadPending.disabled = true;
+ leagues.replaceChildren();
+ fixtures.replaceChildren();
+ status.textContent = 'Bülten yükleniyor…';
+ try {
+  const data = await get('/api/iddaa?date=' + encodeURIComponent(day.value));
+  if(current !== request) return;
+  const under21 = /(?:^|[^a-z0-9])u[\s-]*21(?:$|[^a-z0-9])/i;
+  rows = data.matches.filter(row =>
+   !['33472', '33807'].includes(String(row.leagueId)) &&
+   ![row.league, row.home, row.away].some(name => under21.test(name || ''))
+  );
+  let savedMessage = '';
+  try {
+   const saved = await get('/api/iddaa-saved?date=' + encodeURIComponent(day.value));
+   if(current !== request) return;
+   let failedCards=0;
+   for(const row of rows) {
+    try {
+    const analysis = saved.analyses[String(row.id)];
+    if(!analysis) continue;
+    const view = analysis.sections ? analysisView(analysis, enabledPanels, null, row) : analysis.view || analysisView(analysis, enabledPanels);
+    if((view.hasAnalysisData || view.hasMatchHistory)) rememberAnalysis(row.id, view);
+    } catch(error){failedCards++;}
+   }
+   if(failedCards)savedMessage=failedCards+' kayıtlı kart açılamadı.';
+  } catch(error) {
+   if(current !== request) return;
+   savedMessage = 'Kayıtlı analizler açılamadı';
+  }
+  drawHighScores(savedMessage);
+  const names = new Map(rows.map(row => [String(row.leagueId),turkishLeagueName(row.league)]));
+  const options = [['','Tümü'], ...Array.from(names).sort((a,b)=>a[1].localeCompare(b[1],'tr'))];
+  for(const [id,name] of options) {
+   const button = document.createElement('button');
+   button.type = 'button';
+   button.dataset.league = id;
+   button.textContent = name;
+   button.title = name;
+   button.setAttribute('aria-label', name);
+   button.addEventListener('click', () => render(id));
+   leagues.append(button);
+  }
+  render('');
+  if(!rows.length) status.textContent = 'Bu tarih için bültende maç bulunamadı.';
+ } catch(error) {
+  if(current === request) status.textContent = error.message;
+ }
+}
+document.getElementById('signOut').addEventListener('click', async () => {
+ try {
+  await get('/auth/logout', {method:'POST', headers:{'X-Futbol-Request':'1'}});
+  location.replace('/');
+ } catch(error) { document.getElementById('accountMessage').textContent = error.message; }
+});
+day.value = dateFormat.format(new Date());
+day.addEventListener('change', load);
+function updateBulletinTime() {
+ render(selectedLeague);
+ drawHighScores();
+}
+fromTime.addEventListener('change', updateBulletinTime);
+toTime.addEventListener('change', updateBulletinTime);
+document.getElementById('bulletinAllDay').addEventListener('click', () => {
+ fromTime.value = toTime.value = '';
+ updateBulletinTime();
+});
+load();
+</script></body></html>
